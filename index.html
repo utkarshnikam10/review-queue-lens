@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; connect-src 'none'; img-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"
+  />
+  <title>Review Queue Lens — Exploratory Review-Queue Workbench</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to dashboard</a>
+
+  <!-- Global Drag-and-Drop Overlay -->
+  <div id="global-drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-overlay-card">
+      <div class="drop-overlay-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" />
+        </svg>
+      </div>
+      <p class="drop-overlay-title">Drop your local CSV anywhere to load</p>
+      <p class="drop-overlay-sub">Parsed strictly in browser memory · Zero network transmission</p>
+    </div>
+  </div>
+
+  <!-- Sticky Translucent Top Utility Bar -->
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="2" y="5" width="13" height="3.6" rx="1.8" fill="#818cf8" />
+            <rect x="2" y="12" width="19" height="3.6" rx="1.8" fill="#2dd4bf" />
+            <rect x="2" y="19" width="9" height="3.6" rx="1.8" fill="#64748b" />
+            <circle cx="20.5" cy="19.5" r="4.5" stroke="#f8fafc" stroke-width="1.8" fill="#0c0e13" />
+            <path d="M23.8 22.8 26.4 25.4" stroke="#f8fafc" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1>Review Queue Lens</h1>
+            <span class="header-sep" aria-hidden="true">/</span>
+            <span id="dataset-badge" class="badge badge-synthetic" aria-live="polite">
+              Synthetic · 36 changes
+            </span>
+            <span class="privacy-pill" title="Zero network requests enforced by browser Content Security Policy">
+              <span class="dot" aria-hidden="true"></span>
+              Local-only · CSP
+            </span>
+          </div>
+          <p class="subtitle">
+            Exploratory review-queue telemetry for wait times, effort, outcomes, and shared reviewer load.
+          </p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <label for="csv-file-input" class="btn btn-primary" role="button" tabindex="0" id="upload-trigger">
+          Upload CSV
+        </label>
+        <input type="file" id="csv-file-input" accept=".csv,text/csv" class="sr-only" />
+        <button
+          type="button"
+          id="toggle-data-drawer-btn"
+          class="btn btn-secondary"
+          aria-expanded="false"
+          aria-controls="data-drawer"
+        >
+          Data &amp; Guide <span class="btn-caret" aria-hidden="true">▾</span>
+        </button>
+        <button type="button" id="reset-sample-btn" class="btn btn-ghost">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container">
+    <!-- Always-Visible Non-Causal Guardrail Strip -->
+    <section class="caution-ribbon" role="note" aria-labelledby="causal-warning-heading">
+      <span class="caution-tag" id="causal-warning-heading">
+        <span class="caution-dot" aria-hidden="true"></span>
+        Non-Causal Exploratory Scorecard
+      </span>
+      <p class="caution-text">
+        Side-by-side AI vs. Non-AI differences and shared reviewer load are <strong>descriptive only</strong> and
+        <strong>do not establish</strong> that AI assistance causes longer waits, effort shifts, rework, or queue spillover.
+      </p>
+      <a href="#limits-section" id="jump-to-limits-link" class="caution-link">Methodological limits &rarr;</a>
+    </section>
+
+    <!-- Compact Interactive Synthetic Demo Strip (hidden when user uploads own CSV) -->
+    <section id="synthetic-notice" class="demo-bar" aria-live="polite">
+      <div class="demo-bar-copy">
+        <span class="demo-bar-label">Synthetic Demo</span>
+        <span class="demo-bar-text">
+          36 fabricated changes (illustrative only, not empirical findings). Synthetic deadline:
+          <strong id="synthetic-deadline-note">Accepted within 5 business days of creation (synthetic example)</strong>.
+          Click any plotted point, reviewer bar, or timeline day to inspect &amp; cross-filter.
+        </span>
+      </div>
+      <div class="demo-bar-actions">
+        <button type="button" id="demo-open-guide-btn" class="btn btn-ghost btn-xs">
+          Use your CSV
+        </button>
+        <button type="button" id="demo-download-btn" class="btn btn-secondary btn-xs">
+          Download Example CSV
+        </button>
+      </div>
+    </section>
+
+    <!-- Progressive Disclosure: Data Upload & First-Run Guide Drawer -->
+    <section id="data-drawer" class="drawer-panel hidden" aria-label="CSV upload and first-run guide">
+      <div class="drawer-grid">
+        <div class="drawer-upload-col">
+          <div class="drawer-col-header">
+            <h2>Load Local CSV</h2>
+            <span class="muted-text">In-memory only · never uploaded</span>
+          </div>
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-describedby="dropzone-hint">
+            <p class="dropzone-title">
+              <strong>Drop a local CSV file here</strong> or click to browse
+            </p>
+            <p id="dropzone-hint" class="dropzone-hint">
+              9 required columns: <code>change_id</code>, <code>ai_assisted</code>, <code>created_at</code>,
+              <code>first_review_at</code>, <code>reviewer_id</code>, <code>author_effort_minutes</code>,
+              <code>review_effort_minutes</code>, <code>accepted_by_deadline</code>, <code>rework_or_defect</code>.
+              Unknowns stay missing, never 0.
+            </p>
+          </div>
+          <div class="drawer-actions-row">
+            <button type="button" id="download-sample-btn" class="btn btn-secondary btn-sm">
+              Download Example CSV Template
+            </button>
+            <button type="button" id="drawer-reset-btn" class="btn btn-ghost btn-sm">
+              Reset to Synthetic Data
+            </button>
+          </div>
+        </div>
+
+        <div class="drawer-guide-col">
+          <div class="drawer-col-header">
+            <h2>Quickstart for Engineering Teams</h2>
+            <button type="button" id="close-data-drawer-btn" class="btn btn-ghost btn-xs" aria-label="Close Data and Guide panel">
+              Close ✕
+            </button>
+          </div>
+          <ol class="first-run-steps">
+            <li>
+              <strong>Explore the synthetic workbench:</strong> Compare AI-assisted vs. Non-AI medians and distributions,
+              check denominators (<code>n</code>) and missing counts, and note how 4 unreviewed changes and 1 reversed
+              timestamp (<code>CHG-1028</code>) are excluded rather than zeroed.
+            </li>
+            <li>
+              <strong>Export a 2–4 week snapshot:</strong> Download the example CSV as a template, exclude automated review
+              bots from <code>reviewer_id</code>/<code>first_review_at</code>, and use one consistent fixed deadline and
+              rework window across both groups.
+            </li>
+            <li>
+              <strong>Drop &amp; inspect locally:</strong> Drop your CSV anywhere on the window. Use insights to surface
+              bottlenecks or plan a controlled pilot — never for individual surveillance.
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- Status, Validation Errors & Compact Data-Quality Flag -->
+    <div id="upload-status" class="status-live" role="status" aria-live="polite"></div>
+    <div id="validation-errors" class="alert alert-error hidden" role="alert"></div>
+    <div id="quality-warnings" class="alert alert-warning hidden" role="region" aria-label="Data quality warnings"></div>
+
+    <!-- Command & Filter Control Bar -->
+    <section class="toolbar-card" aria-label="Queue status quick filters and active controls">
+      <div class="toolbar-main-row">
+        <div class="quick-pills" role="group" aria-label="Quick queue status filter">
+          <button type="button" class="pill-btn is-active" data-quick-status="all" aria-pressed="true">
+            All <span id="pill-count-all" class="pill-count">0</span>
+          </button>
+          <button type="button" class="pill-btn" data-quick-status="reviewed" aria-pressed="false">
+            Reviewed <span id="pill-count-reviewed" class="pill-count">0</span>
+          </button>
+          <button type="button" class="pill-btn" data-quick-status="unreviewed" aria-pressed="false">
+            Unreviewed <span id="pill-count-unreviewed" class="pill-count">0</span>
+          </button>
+          <button type="button" class="pill-btn pill-btn-flag" data-quick-status="flagged" aria-pressed="false">
+            Flagged Order <span id="pill-count-flagged" class="pill-count">0</span>
+          </button>
+        </div>
+
+        <div class="toolbar-right">
+          <div class="partition-chips" aria-label="Filtered group counts">
+            <span class="mini-chip chip-ai"><span class="chip-dot dot-ai"></span>AI <strong id="count-ai">0</strong></span>
+            <span class="mini-chip chip-nonai"><span class="chip-dot dot-nonai"></span>Non-AI <strong id="count-nonai">0</strong></span>
+            <span id="chip-unknown-wrap" class="mini-chip chip-unknown"><span class="chip-dot dot-unknown"></span>Unknown <strong id="count-unknown-ai">0</strong></span>
+          </div>
+          <button
+            type="button"
+            id="toggle-filters-btn"
+            class="btn btn-secondary btn-sm"
+            aria-expanded="false"
+            aria-controls="advanced-filters"
+          >
+            Filters <span id="active-filter-badge" class="filter-badge hidden">0</span> <span class="btn-caret" aria-hidden="true">▾</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Removable Active Filter Chips -->
+      <div id="active-chips-row" class="active-chips-row hidden" aria-label="Active filters">
+        <span id="filter-count" class="muted-text">Showing 0 of 0 changes</span>
+        <div id="active-chips-list" class="active-chips-list"></div>
+        <button type="button" id="clear-all-filters-btn" class="link-btn">Clear all</button>
+      </div>
+
+      <!-- Progressive Disclosure: Advanced Filters Drawer -->
+      <div id="advanced-filters" class="advanced-filters hidden" aria-labelledby="filters-heading">
+        <div class="adv-filter-header">
+          <h2 id="filters-heading" class="sr-only">Advanced Filters</h2>
+          <span id="adv-filter-summary" class="muted-text">Filter by search, UTC date range, status, or reviewer</span>
+          <button type="button" id="reset-filters-btn" class="btn btn-ghost btn-xs">Reset Filters</button>
+        </div>
+        <div class="filter-grid">
+          <div class="field">
+            <label for="filter-search">Search Change ID / Reviewer</label>
+            <input type="search" id="filter-search" placeholder="e.g. CHG-1004 or rev-alex" />
+          </div>
+          <div class="field">
+            <label for="filter-from">Created From (UTC)</label>
+            <input type="date" id="filter-from" />
+          </div>
+          <div class="field">
+            <label for="filter-to">Created To (UTC)</label>
+            <input type="date" id="filter-to" />
+          </div>
+          <div class="field">
+            <label for="filter-status">Review Status</label>
+            <select id="filter-status">
+              <option value="all">All changes</option>
+              <option value="reviewed">Reviewed only (has first_review_at)</option>
+              <option value="unreviewed">Unreviewed only (missing first_review_at)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-reviewer">Reviewer</label>
+            <select id="filter-reviewer">
+              <option value="mode:all">All reviewers</option>
+            </select>
+          </div>
+          <div class="field field-checkbox">
+            <label class="checkbox-label">
+              <input type="checkbox" id="filter-hide-flagged" />
+              <span>Hide flagged timestamp-order rows</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Empty State -->
+    <section id="empty-state" class="panel empty-state hidden" aria-live="polite">
+      <h2>No code changes match the current filters</h2>
+      <p>Try clearing one or more active filters, expanding the date range, or resetting to the full dataset.</p>
+      <button type="button" id="empty-reset-filters-btn" class="btn btn-primary">Reset Filters</button>
+    </section>
+
+    <!-- Main Analytical Dashboard Workspace -->
+    <div id="scorecard-content" class="dashboard-stage">
+      <!-- 1. Seamless Hairline Bento KPI Scorecard -->
+      <section class="bento-section" aria-labelledby="scorecard-heading">
+        <div class="section-bar">
+          <div>
+            <span class="eyebrow">Side-by-Side Comparison</span>
+            <h2 id="scorecard-heading">AI-Assisted vs. Non-AI Scorecard</h2>
+          </div>
+          <div class="section-bar-right">
+            <div id="unknown-ai-callout" class="inline-callout hidden"></div>
+            <span class="section-hint">Click wait or effort tiles to focus distribution &rarr;</span>
+          </div>
+        </div>
+        <div id="scorecard-grid" class="kpi-bento-grid"></div>
+      </section>
+
+      <!-- 2. Hero Interactive Visual Workbench -->
+      <div class="viz-grid-primary">
+        <!-- Primary Left: Distribution & Tradeoff Explorer + Docked Trace Inspector -->
+        <section class="panel viz-panel" aria-labelledby="dist-heading">
+          <div class="panel-header">
+            <div>
+              <span class="eyebrow">Task-Level Distribution</span>
+              <h2 id="dist-heading">Distribution &amp; Effort Explorer</h2>
+              <p class="panel-subtitle">
+                Every valid code change plotted alongside its group median and IQR (Q1–Q3) on a zero-origin scale.
+              </p>
+            </div>
+            <div class="segmented-tabs" role="tablist" aria-label="Select chart metric">
+              <button type="button" role="tab" class="seg-tab is-active" data-chart-tab="wait" aria-selected="true">
+                Wait (h)
+              </button>
+              <button type="button" role="tab" class="seg-tab" data-chart-tab="authorEffort" aria-selected="false">
+                Author (m)
+              </button>
+              <button type="button" role="tab" class="seg-tab" data-chart-tab="reviewEffort" aria-selected="false">
+                Review (m)
+              </button>
+              <button type="button" role="tab" class="seg-tab" data-chart-tab="scatter" aria-selected="false">
+                Author vs. Review
+              </button>
+            </div>
+          </div>
+
+          <div class="viz-legend-row" aria-label="Chart symbol legend">
+            <span class="legend-item">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" class="viz-dot-ai" /></svg>
+              AI-Assisted
+            </span>
+            <span class="legend-item">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1 11,6 6,11 1,6" class="viz-dot-nonai" /></svg>
+              Non-AI
+            </span>
+            <span class="legend-item">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1.5 11,10.5 1,10.5" class="viz-dot-unknown" /></svg>
+              Unknown AI
+            </span>
+            <span class="legend-item">
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4" fill="#0c0e13" stroke="#f59e0b" stroke-width="2" /></svg>
+              Rework / Defect ring
+            </span>
+          </div>
+
+          <div id="distribution-chart" class="viz-canvas-wrap"></div>
+
+          <!-- Docked Telemetry Change Inspector -->
+          <div id="selection-inspector" class="inspector-card" aria-live="polite">
+            <span class="inspector-placeholder">
+              Hover or click any plotted change (or table row) to inspect timestamps, wait duration, effort split, and outcomes.
+            </span>
+          </div>
+
+          <div id="distribution-footer" class="viz-footer"></div>
+        </section>
+
+        <!-- Primary Right: Shared-Queue Reviewer Load & Concentration Gauge -->
+        <section class="panel viz-panel" aria-labelledby="concentration-heading">
+          <div class="panel-header">
+            <div>
+              <span class="eyebrow">Shared Capacity</span>
+              <h2 id="concentration-heading">Shared-Queue Reviewer Load</h2>
+              <p class="panel-subtitle">
+                Valid first reviews across the filtered queue (excludes unreviewed, preassigned, and invalid-order rows).
+              </p>
+            </div>
+            <div class="segmented-tabs segmented-compact" role="group" aria-label="Busiest reviewers count">
+              <button type="button" class="seg-tab" data-topk="1" aria-pressed="false">Top 1</button>
+              <button type="button" class="seg-tab is-active" data-topk="2" aria-pressed="true">Top 2</button>
+              <button type="button" class="seg-tab" data-topk="3" aria-pressed="false">Top 3</button>
+            </div>
+          </div>
+
+          <div class="conc-hero-row">
+            <div id="concentration-gauge" class="conc-gauge-box"></div>
+            <div id="concentration-summary" class="conc-mini-grid"></div>
+          </div>
+
+          <div class="viz-legend-row">
+            <span class="legend-item"><span class="legend-swatch swatch-ai"></span>AI-Assisted</span>
+            <span class="legend-item"><span class="legend-swatch swatch-nonai"></span>Non-AI</span>
+            <span class="legend-item"><span class="legend-swatch swatch-unknown"></span>Unknown AI</span>
+            <span class="legend-item"><span class="legend-dot-topk"></span>In Top-K</span>
+          </div>
+
+          <div id="reviewer-chart" class="viz-canvas-wrap" role="region" aria-label="First reviews by reviewer"></div>
+        </section>
+      </div>
+
+      <!-- 3. Dual-Mode Queue Timeline Workbench -->
+      <section class="panel viz-panel" aria-labelledby="timeline-heading">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">Chronological Queue View</span>
+            <h2 id="timeline-heading">Queue Timeline (UTC)</h2>
+            <p id="timeline-subtitle" class="panel-subtitle">
+              Valid first-review wait times plotted chronologically by creation time with AI &amp; Non-AI median reference lines.
+            </p>
+          </div>
+          <div class="segmented-tabs" role="tablist" aria-label="Select timeline view">
+            <button type="button" role="tab" class="seg-tab is-active" data-timeline-mode="waitSeries" aria-selected="true">
+              Wait Over Time (h)
+            </button>
+            <button type="button" role="tab" class="seg-tab" data-timeline-mode="dailyIntake" aria-selected="false">
+              Daily Intake (count)
+            </button>
+          </div>
+        </div>
+        <div id="timeline-chart" class="viz-canvas-wrap"></div>
+        <div id="timeline-footer" class="viz-footer"></div>
+      </section>
+
+      <!-- 4. Drill-Down Queue Ledger (Table) -->
+      <section class="panel" aria-labelledby="table-heading">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">Row-Level Ledger</span>
+            <h2 id="table-heading">Code Changes in Queue</h2>
+            <p class="panel-subtitle">
+              Click any column header to sort; click a row to inspect and highlight it in the charts. Missing values appear as <em>Missing</em>, never 0.
+            </p>
+          </div>
+          <div class="table-controls">
+            <span id="table-showing-label" class="muted-text"></span>
+            <button type="button" id="toggle-all-rows-btn" class="btn btn-secondary btn-sm hidden">
+              Show all rows
+            </button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th aria-sort="none"><button type="button" class="sort-btn" data-sort="changeId">Change ID <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th aria-sort="none"><button type="button" class="sort-btn" data-sort="aiAssisted">AI Label <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th aria-sort="ascending"><button type="button" class="sort-btn" data-sort="createdAtMs">Created (UTC) <span class="sort-ind" aria-hidden="true">▲</span></button></th>
+                <th aria-sort="none"><button type="button" class="sort-btn" data-sort="waitMinutes">First-Review Wait <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th aria-sort="none"><button type="button" class="sort-btn" data-sort="reviewerId">Reviewer <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th aria-sort="none"><button type="button" class="sort-btn" data-sort="authorEffortMinutes">Author Effort <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th aria-sort="none"><button type="button" class="sort-btn" data-sort="reviewEffortMinutes">Review Effort <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th aria-sort="none"><button type="button" class="sort-btn" data-sort="acceptedByDeadline">Deadline <span class="sort-ind" aria-hidden="true"></span></button></th>
+                <th aria-sort="none"><button type="button" class="sort-btn" data-sort="reworkOrDefect">Rework / Defect <span class="sort-ind" aria-hidden="true"></span></button></th>
+              </tr>
+            </thead>
+            <tbody id="changes-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Progressive Disclosure: Schema, Definitions & Methodological Limits -->
+    <section id="limits-section" class="panel docs-card" aria-labelledby="docs-heading">
+      <div class="panel-header">
+        <div>
+          <span class="eyebrow">Documentation &amp; Methodology</span>
+          <h2 id="docs-heading">Schema, Definitions &amp; Methodological Limits</h2>
+          <p class="panel-subtitle">Reference guide for preparing local CSVs and interpreting review-queue metrics responsibly.</p>
+        </div>
+      </div>
+
+      <details class="doc-details">
+        <summary>CSV Schema, Aliases, Missing Tokens &amp; Timezone Rules</summary>
+        <div class="doc-content">
+          <p>
+            Upload a UTF-8 CSV with at least one data row (one row per code change). Column headers are matched
+            case-insensitively; extra columns are ignored. Unknown or empty values (<code>""</code>, <code>NA</code>,
+            <code>N/A</code>, <code>null</code>, <code>none</code>, <code>unknown</code>, <code>unk</code>,
+            <code>?</code>, <code>-</code>, <code>missing</code>) are stored as <strong>missing</strong>,
+            never zero or false. Header-only files and malformed CSVs are rejected without discarding your loaded data.
+          </p>
+          <div class="table-wrap">
+            <table class="schema-table">
+              <thead>
+                <tr>
+                  <th>Column</th>
+                  <th>Type / Accepted Values</th>
+                  <th>Missing / Validation Behavior</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>change_id</code></td>
+                  <td>Unique string identifier (e.g., <code>CHG-1001</code>, <code>PR-42</code>)</td>
+                  <td>Required, must be unique. Blank, missing-token, or duplicate IDs are rejected.</td>
+                </tr>
+                <tr>
+                  <td><code>ai_assisted</code></td>
+                  <td>
+                    True: <code>true</code>, <code>yes</code>, <code>y</code>, <code>1</code>, <code>ai</code>, <code>ai-assisted</code>, <code>ai_assisted</code><br />
+                    False: <code>false</code>, <code>no</code>, <code>n</code>, <code>0</code>, <code>non-ai</code>, <code>non_ai</code>, <code>no-ai</code>, <code>no_ai</code>, <code>human</code>
+                  </td>
+                  <td>Case-insensitive. Unknowns treated as missing and reported separately from the AI vs. Non-AI split. Other strings rejected.</td>
+                </tr>
+                <tr>
+                  <td><code>created_at</code></td>
+                  <td>ISO 8601 timestamp (e.g., <code>2026-03-02T09:15:00Z</code> or <code>2026-03-02T11:15:00+02:00</code>)</td>
+                  <td>Explicit timezone offsets are converted to UTC; timestamps without an offset default to UTC (<code>Z</code>). Unknowns treated as missing (excluded from wait denominator and timeline). Invalid dates/formats rejected.</td>
+                </tr>
+                <tr>
+                  <td><code>first_review_at</code></td>
+                  <td>ISO 8601 timestamp (same timezone rules as <code>created_at</code>)</td>
+                  <td>Blank/unknown = unreviewed (excluded from wait median and reviewer concentration, never 0). If earlier than <code>created_at</code>, flagged and excluded from both wait calculations and reviewer concentration.</td>
+                </tr>
+                <tr>
+                  <td><code>reviewer_id</code></td>
+                  <td>String identifier (e.g., <code>rev-alex</code>)</td>
+                  <td>Blank/unknown = missing reviewer. Preassigned reviewers on unreviewed rows remain visible in the table/filter, but are excluded from first-review concentration until <code>first_review_at</code> is present.</td>
+                </tr>
+                <tr>
+                  <td><code>author_effort_minutes</code></td>
+                  <td>Non-negative number (minutes)</td>
+                  <td>Blank/unknown = missing (never 0). Negative or non-numeric values rejected.</td>
+                </tr>
+                <tr>
+                  <td><code>review_effort_minutes</code></td>
+                  <td>Non-negative number (minutes)</td>
+                  <td>Blank/unknown = missing (never 0). Negative or non-numeric values rejected.</td>
+                </tr>
+                <tr>
+                  <td><code>accepted_by_deadline</code></td>
+                  <td><code>true</code>/<code>false</code>, <code>yes</code>/<code>no</code>, <code>y</code>/<code>n</code>, <code>1</code>/<code>0</code> (case-insensitive)</td>
+                  <td>Acceptance by your team's stated fixed deadline. Blank/unknown = missing. Other strings rejected.</td>
+                </tr>
+                <tr>
+                  <td><code>rework_or_defect</code></td>
+                  <td><code>true</code>/<code>false</code>, <code>yes</code>/<code>no</code>, <code>y</code>/<code>n</code>, <code>1</code>/<code>0</code> (case-insensitive)</td>
+                  <td>Whether rework or a defect occurred in your fixed follow-up window. Blank/unknown = missing. Other strings rejected.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </details>
+
+      <details class="doc-details">
+        <summary>Metric Definitions, Honest Scales &amp; Inclusion Rules</summary>
+        <div class="doc-content">
+          <ul>
+            <li>
+              <strong>Median First-Review Wait (hours &amp; minutes):</strong>
+              Median elapsed time <code>first_review_at &minus; created_at</code> across changes with valid ordered timestamps.
+              Unreviewed changes and rows with <code>first_review_at &lt; created_at</code> are excluded and counted separately.
+              Interquartile range (IQR: Q1–Q3) is shown when <code>n &ge; 2</code>. All distribution and time-series axes start at 0.
+            </li>
+            <li>
+              <strong>Median Author &amp; Reviewer Effort (minutes):</strong>
+              Medians and IQRs over non-missing effort values. The Author vs. Review scatter plots only rows where both values are recorded, with a geometric 1:1 parity reference line.
+            </li>
+            <li>
+              <strong>Acceptance by Fixed Deadline &amp; Rework / Defect Rates (%):</strong>
+              True count divided by rows with a non-missing outcome (<code>k / n</code>), plotted on a 0–100% scale.
+            </li>
+            <li>
+              <strong>Reviewer Concentration (Within-Group vs. Shared-Queue Top-K Share, %):</strong>
+              Computed strictly over <strong>valid first reviews</strong> — rows with a recorded <code>first_review_at</code>,
+              valid timestamp order (not flagged as <code>first_review_at &lt; created_at</code>), and a recorded
+              <code>reviewer_id</code>. Unreviewed changes (including those with a preassigned reviewer), flagged wrong-order
+              rows, and reviewed rows without a reviewer are excluded and itemized. The scorecard tile calculates Top-K share
+              <em>within each group separately</em> (potentially different top reviewers), while the Shared-Queue workbench computes
+              Top-1, Top-K, and Top-20% concentration across all filtered valid first reviews together.
+            </li>
+          </ul>
+        </div>
+      </details>
+
+      <details id="limits-details" class="doc-details">
+        <summary>Privacy &amp; Methodological Limits</summary>
+        <div class="doc-content">
+          <ul>
+            <li>
+              <strong>Local-only processing:</strong> All files are read via the browser FileReader API and processed
+              strictly in memory. A restrictive Content Security Policy (<code>connect-src 'none'</code>) enforces zero
+              network requests.
+            </li>
+            <li>
+              <strong>Not a causal test:</strong> Observational queue summaries cannot isolate the causal effect of AI
+              tools or prove shared-queue spillover onto non-AI changes. Evaluating causal effects requires a controlled
+              design (such as randomized assignment of comparable tasks or reviewer groups with pre-registered outcomes).
+            </li>
+            <li>
+              <strong>Right-censoring of unreviewed changes:</strong> Excluding unreviewed items avoids zero-wait
+              distortion, but medians over reviewed items alone can understate true wait times when recent or stalled
+              changes are still waiting in the queue. Always inspect the unreviewed count alongside wait medians.
+            </li>
+            <li>
+              <strong>Small samples &amp; Top-K saturation:</strong> No confidence or uncertainty intervals are shown.
+              Small denominators can produce noisy medians/rates, and Top-K reviewer share saturates at 100% whenever
+              active reviewers <code>&le; K</code>.
+            </li>
+            <li>
+              <strong>External deadline, follow-up window &amp; bot assumptions:</strong> The app cannot verify that
+              <code>accepted_by_deadline</code> or <code>rework_or_defect</code> used the same fixed window across
+              AI-assisted and Non-AI changes, nor can it distinguish automated review bots from human reviewers if bot
+              accounts appear in <code>reviewer_id</code> or <code>first_review_at</code>. Filter out automated review
+              bots before export.
+            </li>
+            <li>
+              <strong>Elapsed time vs. working hours:</strong> First-review wait uses calendar elapsed time
+              (<code>first_review_at &minus; created_at</code>), so nights, weekends, and time-zone handoffs are included.
+            </li>
+            <li>
+              <strong>Team learning, not individual surveillance:</strong> Use reviewer-concentration metrics to spot
+              bottlenecks and balance workload, not to rank or police individual engineers.
+            </li>
+          </ul>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <div class="container footer-inner">
+      <span>Review Queue Lens · Local-Only Observability Scorecard · MIT License</span>
+      <span>Exploratory tool only — not causal evidence</span>
+    </div>
+  </footer>
+
+  <script src="src/parser.js"></script>
+  <script src="src/metrics.js"></script>
+  <script src="src/charts.js"></script>
+  <script src="src/sample-data.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>
