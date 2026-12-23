@@ -234,8 +234,9 @@
         </div>
         <div class="filter-grid">
           <div class="field">
-            <label for="filter-search">Search Change ID / Reviewer</label>
-            <input type="search" id="filter-search" placeholder="e.g. CHG-1004 or rev-alex" />
+            <label for="filter-search">Search Change ID or Reviewer (affects intake cohort)</label>
+            <input type="search" id="filter-search" placeholder="e.g. CHG-1004 or rev-alex" aria-describedby="filter-search-hint" />
+            <span id="filter-search-hint" class="field-hint">Applies to intake cohort (24h &amp; backlog) and table; dedicated Reviewer dropdown below does not alter intake cohort.</span>
           </div>
           <div class="field">
             <label for="filter-from">Created From (UTC)</label>
@@ -254,7 +255,7 @@
             </select>
           </div>
           <div class="field">
-            <label for="filter-reviewer">Reviewer</label>
+            <label for="filter-reviewer">Reviewer (filtered view only)</label>
             <select id="filter-reviewer">
               <option value="mode:all">All reviewers</option>
             </select>
@@ -269,10 +270,10 @@
       </div>
     </section>
 
-    <!-- Empty State -->
+    <!-- Empty State (shown when intake cohort is empty, OR below hero when filtered view is empty) -->
     <section id="empty-state" class="panel empty-state hidden" aria-live="polite">
-      <h2>No code changes match the current filters</h2>
-      <p>Try clearing one or more active filters, expanding the date range, or resetting to the full dataset.</p>
+      <h2 id="empty-state-heading">No code changes match the current filters</h2>
+      <p id="empty-state-desc">Try clearing one or more active filters, expanding the date range, or resetting to the full dataset.</p>
       <button type="button" id="empty-reset-filters-btn" class="btn btn-primary">Reset Filters</button>
     </section>
 
@@ -301,10 +302,24 @@
         <div id="unknown-ai-callout" class="inline-callout hidden"></div>
       </div>
 
+      <!-- Empty State for Secondary Filtered Views (when intake cohort > 0 but status/reviewer filter yields 0 rows) -->
+      <section id="secondary-empty-state" class="panel empty-state hidden" aria-live="polite">
+        <h2>No changes match the active review-status or reviewer filter</h2>
+        <p>
+          The 24-hour rate and Pending Backlog above reflect the non-empty intake cohort.
+          Clear the review-status or reviewer filter to view the secondary scorecard, charts, and queue table.
+        </p>
+        <button type="button" id="secondary-reset-filters-btn" class="btn btn-primary">Clear Filters</button>
+      </section>
+
+      <div id="secondary-content" class="secondary-stage">
       <!-- 2. Side-by-Side Secondary Scorecard (Completed Wait, Effort, Outcomes, Concentration) -->
       <section class="bento-section" aria-labelledby="scorecard-heading">
         <div class="section-bar">
-          <h2 id="scorecard-heading">AI-Assisted vs. Non-AI Scorecard</h2>
+          <div>
+            <h2 id="scorecard-heading">AI-Assisted vs. Non-AI Scorecard</h2>
+            <p class="section-scope-note">Filtered CSV view (all recorded reviews &amp; outcomes in active filter — not cutoff-scoped like 24h / backlog above)</p>
+          </div>
           <span class="section-hint">Click wait or effort tiles to focus distribution &rarr;</span>
         </div>
         <div id="scorecard-grid" class="kpi-bento-grid"></div>
@@ -465,6 +480,7 @@
           </table>
         </div>
       </section>
+      </div>
     </div>
 
     <!-- Progressive Disclosure: Schema, Definitions & Methodological Limits -->

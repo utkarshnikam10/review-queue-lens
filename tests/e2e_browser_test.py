@@ -375,6 +375,65 @@ class ReviewQueueLensE2ETest(unittest.TestCase):
         finally:
             ctx_m.close()
 
+    def test_09_all_reviewed_upload_unreviewed_filter_keeps_24h_and_genuine_empty_cohort(self):
+        ctx, page, console_errs, page_errs, _ = self._new_page()
+        try:
+            page.goto(self.base_url, wait_until="networkidle")
+
+            # Upload an all-reviewed CSV (2 reviewed changes created >=24h before cutoff 2026-03-10T12:00Z:
+            # one reviewed in 2h, one reviewed after 26h -> 1/2 = 50.0% still waiting at 24h, 0 pending backlog)
+            csv_all_rev = "\n".join([
+                "change_id,ai_assisted,created_at,first_review_at,reviewer_id,author_effort_minutes,review_effort_minutes,accepted_by_deadline,rework_or_defect",
+                "AR-1,true,2026-03-08T08:00:00Z,2026-03-08T10:00:00Z,rev-a,30,15,true,false",
+                "AR-2,false,2026-03-08T08:00:00Z,2026-03-09T10:00:00Z,rev-b,40,20,true,false"
+            ])
+            with tempfile.NamedTemporaryFile("w", suffix="_allrev.csv", delete=False, encoding="utf-8") as tmp:
+                tmp.write(csv_all_rev)
+                tmp_path = tmp.name
+
+            try:
+                page.locator("#csv-file-input").set_input_files(tmp_path)
+                page.wait_for_function("document.getElementById('dataset-badge').textContent.includes('_allrev.csv')")
+                page.locator("#cutoff-datetime-input").fill("2026-03-10T12:00")
+                page.locator("#cutoff-apply-btn").click()
+
+                # Switch to Unreviewed filter -> 0 filtered rows, BUT intake cohort has 2 rows!
+                page.locator("button[data-quick-status='unreviewed']").click()
+
+                # Hero 24h & Pending Backlog MUST stay visible (not hidden by #empty-state)
+                self.assertTrue(page.locator("#empty-state").is_hidden())
+                self.assertTrue(page.locator("article[aria-label='Still Waiting at 24 Hours']").is_visible())
+                self.assertTrue(page.locator(".backlog-panel").is_visible())
+                self.assertIn("50.0%", page.locator("article[aria-label='Still Waiting at 24 Hours']").inner_text())
+                self.assertIn("1 / 2 still waiting", page.locator("article[aria-label='Still Waiting at 24 Hours']").inner_text())
+
+                # Secondary empty state must be visible and secondary views hidden + cleared (no stale rows/stats)
+                self.assertTrue(page.locator("#secondary-empty-state").is_visible())
+                self.assertTrue(page.locator("#secondary-content").is_hidden())
+                self.assertEqual(page.locator("#changes-tbody tr").count(), 0)
+                self.assertEqual(page.locator("#scorecard-grid").inner_text().strip(), "")
+
+                # Genuine empty intake cohort via non-matching search -> top empty state shown, workspace hidden
+                page.locator("#toggle-filters-btn").click()
+                page.locator("#filter-search").fill("NO-SUCH-CHANGE-ID")
+                page.wait_for_timeout(250)  # allow 150ms search debounce
+                self.assertTrue(page.locator("#empty-state").is_visible())
+                self.assertTrue(page.locator("#scorecard-content").is_hidden())
+
+                # Reset restores synthetic dataset cleanly
+                page.locator("#reset-sample-btn").click()
+                self.assertIn("Synthetic", page.locator("#dataset-badge").inner_text())
+                self.assertTrue(page.locator("#empty-state").is_hidden())
+                self.assertTrue(page.locator("#secondary-empty-state").is_hidden())
+                self.assertTrue(page.locator("#secondary-content").is_visible())
+                self.assertEqual(page.locator("#changes-tbody tr").count(), 10)
+                self.assertEqual(console_errs, [])
+                self.assertEqual(page_errs, [])
+            finally:
+                os.unlink(tmp_path)
+        finally:
+            ctx.close()
+
 
 if __name__ == "__main__":
     unittest.main()

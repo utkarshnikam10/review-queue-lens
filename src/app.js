@@ -109,6 +109,9 @@
 
     emptyState: document.getElementById('empty-state'),
     scorecardContent: document.getElementById('scorecard-content'),
+    secondaryEmptyState: document.getElementById('secondary-empty-state'),
+    secondaryResetFiltersBtn: document.getElementById('secondary-reset-filters-btn'),
+    secondaryContent: document.getElementById('secondary-content'),
     hero24hSlot: document.getElementById('hero-24h-slot'),
     contextualNotices: document.getElementById('contextual-notices'),
     cohortFilterNotice: document.getElementById('cohort-filter-notice'),
@@ -551,9 +554,13 @@
 
     renderActiveFilterChips(filtered.length);
 
-    if (filtered.length === 0) {
+    // Genuine empty intake cohort: hide entire workspace, clear stale content, show top empty state
+    if (cohort.length === 0 && filtered.length === 0) {
       el.emptyState.classList.remove('hidden');
       el.scorecardContent.classList.add('hidden');
+      el.hero24hSlot.innerHTML = '';
+      el.scorecardGrid.innerHTML = '';
+      el.changesTbody.innerHTML = '';
       return;
     }
 
@@ -571,20 +578,44 @@
       el.cohortFilterNotice.classList.add('hidden');
     }
 
-    if (scorecard.counts.unknownAi > 0) {
+    var unknownCount = Math.max(scorecard.counts.unknownAi, horizon.counts.unknownAi);
+    if (unknownCount > 0) {
       el.unknownAiCallout.textContent =
-        scorecard.counts.unknownAi + ' unknown-AI change' + (scorecard.counts.unknownAi === 1 ? '' : 's') +
+        unknownCount + ' unknown-AI change' + (unknownCount === 1 ? '' : 's') +
         ' included in Overall 24h & charts, excluded from AI vs. Non-AI split.';
       el.unknownAiCallout.classList.remove('hidden');
     } else {
       el.unknownAiCallout.classList.add('hidden');
     }
 
-    el.contextualNotices.classList.toggle('hidden', !hasIncompatibleFilter && scorecard.counts.unknownAi === 0);
+    el.contextualNotices.classList.toggle('hidden', !hasIncompatibleFilter && unknownCount === 0);
 
+    // Always render 24h hero & pending backlog from the non-empty intake cohort
     el.hero24hSlot.innerHTML = buildStillWaiting24hTile(horizon, hasIncompatibleFilter);
-    renderScorecardGrid(scorecard);
     renderBacklogSection(horizon.pendingBacklog, cohort.length, hasIncompatibleFilter);
+
+    // If review-status or reviewer filter yields 0 rows while intake cohort > 0:
+    // keep 24h/backlog visible, show secondary empty state, and clear secondary views so no stale stats linger
+    if (filtered.length === 0) {
+      el.secondaryEmptyState.classList.remove('hidden');
+      el.secondaryContent.classList.add('hidden');
+      el.scorecardGrid.innerHTML = '';
+      el.distributionChart.innerHTML = '';
+      el.distributionFooter.textContent = '';
+      el.concentrationGauge.innerHTML = '';
+      el.concentrationSummary.innerHTML = '';
+      el.reviewerChart.innerHTML = '';
+      el.timelineChart.innerHTML = '';
+      el.timelineFooter.textContent = '';
+      el.changesTbody.innerHTML = '';
+      renderInspector(null, false);
+      return;
+    }
+
+    el.secondaryEmptyState.classList.add('hidden');
+    el.secondaryContent.classList.remove('hidden');
+
+    renderScorecardGrid(scorecard);
     renderDistributionExplorer(filtered);
     renderInspector(findRecordById(state.selectedChangeId), Boolean(state.selectedChangeId));
     renderConcentrationSection(scorecard.overall.concentration);
@@ -1606,6 +1637,9 @@
     el.clearAllFiltersBtn.addEventListener('click', onResetFilters);
     el.resetFiltersBtn.addEventListener('click', onResetFilters);
     el.emptyResetFiltersBtn.addEventListener('click', onResetFilters);
+    if (el.secondaryResetFiltersBtn) {
+      el.secondaryResetFiltersBtn.addEventListener('click', onResetFilters);
+    }
 
     // Advanced filter inputs (debounced search to prevent UI jank on large datasets)
     var debouncedSearchRender = debounce(function () {

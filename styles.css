@@ -397,12 +397,14 @@ summary:focus-visible,
 }
 
 .btn-sm {
-  padding: 5px 10px;
+  padding: 6px 11px;
+  min-height: 32px;
   font-size: 0.79rem;
 }
 
 .btn-xs {
-  padding: 4px 9px;
+  padding: 5px 10px;
+  min-height: 30px;
   font-size: 0.76rem;
 }
 
@@ -1201,6 +1203,26 @@ main.container {
   color: var(--text-secondary) !important;
 }
 
+.secondary-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.section-scope-note {
+  margin: 2px 0 0 0;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+}
+
+.field-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.71rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
 /* Dashboard Stage */
 .dashboard-stage {
   display: flex;
@@ -1347,16 +1369,16 @@ main.container {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 17px;
-  height: 17px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 1px solid var(--border-strong);
   background: var(--surface-elevated);
   color: var(--text-secondary);
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
-  cursor: help;
+  cursor: pointer;
   position: relative;
 }
 
@@ -2485,8 +2507,12 @@ main.container {
     width: 100%;
   }
   .header-actions .btn-sm {
-    padding: 4px 9px;
+    padding: 6px 10px;
+    min-height: 34px;
     font-size: 0.76rem;
+  }
+  .btn-xs {
+    min-height: 34px;
   }
   main.container {
     padding-top: 8px;
