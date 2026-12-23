@@ -1302,11 +1302,11 @@
     }
 
     var width = 560;
-    var height = 176;
-    var padLeft = 42;
-    var padRight = 18;
-    var padTop = 20;
-    var padBottom = 42;
+    var height = 148;
+    var padLeft = 38;
+    var padRight = 16;
+    var padTop = 16;
+    var padBottom = 38;
     var plotW = width - padLeft - padRight;
     var plotH = height - padTop - padBottom;
 

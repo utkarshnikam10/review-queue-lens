@@ -104,10 +104,13 @@
     cutoffInput: document.getElementById('cutoff-datetime-input'),
     cutoffApplyBtn: document.getElementById('cutoff-apply-btn'),
     cutoffNowBtn: document.getElementById('cutoff-now-btn'),
+    mobileCutoffNowBtn: document.getElementById('mobile-cutoff-now-btn'),
     cutoffWarning: document.getElementById('cutoff-warning'),
 
     emptyState: document.getElementById('empty-state'),
     scorecardContent: document.getElementById('scorecard-content'),
+    hero24hSlot: document.getElementById('hero-24h-slot'),
+    contextualNotices: document.getElementById('contextual-notices'),
     cohortFilterNotice: document.getElementById('cohort-filter-notice'),
     unknownAiCallout: document.getElementById('unknown-ai-callout'),
     scorecardGrid: document.getElementById('scorecard-grid'),
@@ -307,22 +310,22 @@
         return '<code>' + escapeHtml(w.changeId) + '</code>';
       }).join(', ');
       parts.push(
-        '<div class="quality-summary-row">' +
-          '<span><strong>Data Quality Flag:</strong> ' + warnings.length + ' row' + (warnings.length === 1 ? '' : 's') +
-          ' with <code>first_review_at &lt; created_at</code> (' + idsPreview + (warnings.length > 3 ? ', …' : '') +
-          ') — excluded from wait medians, time-series, and reviewer concentration.</span>' +
-        '</div>' +
-        '<details class="quality-details">' +
-          '<summary>View flagged timestamp details</summary>' +
+        '<details>' +
+          '<summary>' +
+            '<span><strong>Quality flag:</strong> ' + warnings.length + ' reversed timestamp' +
+            (warnings.length === 1 ? '' : 's') + ' (' + idsPreview + (warnings.length > 3 ? ', …' : '') +
+            ') excluded</span>' +
+            '<span class="muted-text">Details ▾</span>' +
+          '</summary>' +
           '<ul>' + listItems.join('') + '</ul>' +
         '</details>'
       );
     }
     if (extraColumns && extraColumns.length > 0) {
       parts.push(
-        '<p style="margin-top:6px;"><strong>Note:</strong> Ignored ' + extraColumns.length +
-        ' extra column(s) outside the standard schema: ' +
-        extraColumns.map(function (c) { return '<code>' + escapeHtml(c) + '</code>'; }).join(', ') + '.</p>'
+        '<div style="margin-top:4px;color:var(--text-muted);">Ignored ' + extraColumns.length +
+        ' extra column(s): ' +
+        extraColumns.map(function (c) { return '<code>' + escapeHtml(c) + '</code>'; }).join(', ') + '.</div>'
       );
     }
 
@@ -481,13 +484,13 @@
     el.cutoffBar.classList.toggle('needs-confirm', needsConfirm);
     if (needsConfirm) {
       el.cutoffStatusBadge.textContent = 'Confirm Export UTC Cutoff';
-      el.cutoffStatusBadge.className = 'badge badge-warn';
+      el.cutoffStatusBadge.className = 'cutoff-status-text is-warn';
     } else if (state.isSynthetic && activeCutoffMs === Date.parse(SampleData.SYNTHETIC_METADATA.observationCutoffIso)) {
-      el.cutoffStatusBadge.textContent = 'Fixed Synthetic Cutoff · ' + formatIsoShort(activeCutoffMs);
-      el.cutoffStatusBadge.className = 'badge badge-synthetic';
+      el.cutoffStatusBadge.textContent = 'Fixed Synthetic Cutoff';
+      el.cutoffStatusBadge.className = 'cutoff-status-text';
     } else {
       el.cutoffStatusBadge.textContent = 'Confirmed UTC · ' + formatIsoShort(activeCutoffMs);
-      el.cutoffStatusBadge.className = 'badge badge-uploaded';
+      el.cutoffStatusBadge.className = 'cutoff-status-text is-ok';
     }
 
     var warnMsgs = [];
@@ -577,7 +580,10 @@
       el.unknownAiCallout.classList.add('hidden');
     }
 
-    renderScorecardGrid(scorecard, horizon, hasIncompatibleFilter);
+    el.contextualNotices.classList.toggle('hidden', !hasIncompatibleFilter && scorecard.counts.unknownAi === 0);
+
+    el.hero24hSlot.innerHTML = buildStillWaiting24hTile(horizon, hasIncompatibleFilter);
+    renderScorecardGrid(scorecard);
     renderBacklogSection(horizon.pendingBacklog, cohort.length, hasIncompatibleFilter);
     renderDistributionExplorer(filtered);
     renderInspector(findRecordById(state.selectedChangeId), Boolean(state.selectedChangeId));
@@ -676,22 +682,26 @@
       'Exactly 24h counts as reviewed by the deadline. Reduces right-censoring bias compared with completed-review medians.';
 
     var headerHtml =
-      '<div class="kpi-tile-top">' +
-        '<div class="kpi-tile-title-wrap">' +
-          '<h3 class="kpi-tile-title">Still Waiting at 24 Hours</h3>' +
-          '<button type="button" class="info-tip" title="' + escapeHtml(tooltipText) + '" aria-label="Explain Still Waiting at 24 Hours metric">?</button>' +
-          '<span class="badge ' + (hasIncompatibleFilter ? 'badge-warn' : 'badge-unknown') + '">' +
-            (hasIncompatibleFilter ? 'Intake cohort (ignores status/reviewer filter)' : 'Fixed 24h horizon · Intake cohort') +
-          '</span>' +
+      '<div class="hero-card-header">' +
+        '<div>' +
+          '<span class="eyebrow">Fixed-Horizon Primary Metric</span>' +
+          '<div class="kpi-tile-title-wrap">' +
+            '<h2>Still Waiting at 24 Hours</h2>' +
+            '<button type="button" class="info-tip" title="' + escapeHtml(tooltipText) + '" aria-label="Explain Still Waiting at 24 Hours metric">?</button>' +
+          '</div>' +
         '</div>' +
-        '<span class="kpi-tile-badge">0–100% · ' +
-          (ov.awaitingCutoff ? 'Awaiting UTC cutoff' : ('As of ' + escapeHtml(formatIsoShort(ov.cutoffMs)))) +
+        '<span class="subtle-tag ' + (hasIncompatibleFilter ? 'callout-warn' : '') + '">' +
+          (ov.awaitingCutoff
+            ? 'Awaiting UTC cutoff'
+            : (hasIncompatibleFilter
+              ? 'Intake cohort · As of ' + escapeHtml(formatIsoShort(ov.cutoffMs))
+              : 'As of ' + escapeHtml(formatIsoShort(ov.cutoffMs)))) +
         '</span>' +
       '</div>';
 
     if (ov.awaitingCutoff) {
       return (
-        '<article class="kpi-tile kpi-tile-featured" aria-label="Still Waiting at 24 Hours">' +
+        '<article class="hero-24h-card" aria-label="Still Waiting at 24 Hours">' +
           headerHtml +
           '<div class="kpi-awaiting-box">' +
             'Confirm the real UTC export cutoff timestamp in the bar above to compute 24-hour fixed-horizon rates. ' +
@@ -701,17 +711,23 @@
       );
     }
 
-    function renderGroupCol(label, groupClass, barClass, stat) {
+    var ovPctW = ov.rate !== null ? Math.min(100, ov.rate * 100) : 0;
+    var ovDisplay = ov.eligibleCount > 0 ? formatPercent(ov.rate) : 'No data';
+    var ovRatio = ov.eligibleCount > 0
+      ? (ov.waitingCount + ' / ' + ov.eligibleCount + ' still waiting')
+      : '0 eligible (≥24h follow-up)';
+
+    function renderSplitCol(label, groupClass, barClass, stat) {
       var pctW = stat.rate !== null ? Math.min(100, stat.rate * 100) : 0;
       var displayVal = stat.eligibleCount > 0 ? formatPercent(stat.rate) : 'No data';
       var ratioStr = stat.eligibleCount > 0
-        ? (stat.waitingCount + ' / ' + stat.eligibleCount + ' still waiting')
-        : '0 eligible (≥24h follow-up)';
+        ? (stat.waitingCount + ' / ' + stat.eligibleCount + ' waiting')
+        : '0 eligible';
       return (
-        '<div class="kpi-metric-col">' +
+        '<div class="hero-split-item">' +
           '<span class="kpi-group-tag ' + groupClass + '">' + escapeHtml(label) + '</span>' +
-          '<div class="kpi-hero-num">' + escapeHtml(displayVal) + '</div>' +
-          '<div class="kpi-sub-stat">' + escapeHtml(ratioStr) + '</div>' +
+          '<div class="hero-split-num">' + escapeHtml(displayVal) + '</div>' +
+          '<div class="hero-split-ratio">' + escapeHtml(ratioStr) + '</div>' +
           '<div class="kpi-bar-track" aria-hidden="true">' +
             '<div class="kpi-bar-fill ' + barClass + '" style="width:' + pctW.toFixed(1) + '%"></div>' +
           '</div>' +
@@ -725,26 +741,36 @@
     if (ov.missingCreatedAtCount > 0) exclReasons.push(ov.missingCreatedAtCount + ' missing created_at');
     if (ov.invalidTimestampOrderCount > 0) exclReasons.push(ov.invalidTimestampOrderCount + ' invalid order');
     if (ov.createdAfterCutoffCount > 0) exclReasons.push(ov.createdAfterCutoffCount + ' created after cutoff');
-    var exclText = 'Excluded overall: ' + ov.excludedCount +
+    var exclText = 'Excluded: ' + ov.excludedCount +
       (exclReasons.length > 0 ? ' (' + exclReasons.join(', ') + ')' : ' (none)');
     var afterNote = ov.reviewAfterCutoffCount > 0
-      ? ' · ' + ov.reviewAfterCutoffCount + ' after-cutoff review(s) treated as not yet observed'
+      ? ' · ' + ov.reviewAfterCutoffCount + ' after-cutoff review(s) treated as open'
       : '';
     var unkNote = horizon.counts.unknownAi > 0
-      ? ' · ' + horizon.counts.unknownAi + ' unknown-AI included in Overall only'
+      ? ' · ' + horizon.counts.unknownAi + ' unknown-AI in Overall only'
       : '';
 
     return (
-      '<article class="kpi-tile kpi-tile-featured" aria-label="Still Waiting at 24 Hours">' +
+      '<article class="hero-24h-card" aria-label="Still Waiting at 24 Hours">' +
         headerHtml +
-        '<div class="kpi-trio">' +
-          renderGroupCol('AI-Assisted', 'kpi-group-ai', 'kpi-bar-ai', ai) +
-          renderGroupCol('Non-AI', 'kpi-group-nonai', 'kpi-bar-nonai', nonAi) +
-          renderGroupCol('Overall Cohort', 'kpi-group-overall', 'kpi-bar-overall', ov) +
+        '<div class="hero-24h-body">' +
+          '<div class="hero-overall-block">' +
+            '<span class="kpi-group-tag kpi-group-overall">Overall Intake Cohort</span>' +
+            '<div class="hero-overall-num kpi-hero-num">' + escapeHtml(ovDisplay) + '</div>' +
+            '<div class="hero-overall-ratio">' + escapeHtml(ovRatio) + '</div>' +
+            '<div class="kpi-bar-track" aria-hidden="true">' +
+              '<div class="kpi-bar-fill kpi-bar-overall" style="width:' + ovPctW.toFixed(1) + '%"></div>' +
+            '</div>' +
+            '<span class="hero-overall-meta">Eligible: created &ge; 24h before cutoff (exact 24h counts as reviewed)</span>' +
+          '</div>' +
+          '<div class="hero-split-cols">' +
+            renderSplitCol('AI-Assisted', 'kpi-group-ai', 'kpi-bar-ai', ai) +
+            renderSplitCol('Non-AI', 'kpi-group-nonai', 'kpi-bar-nonai', nonAi) +
+          '</div>' +
         '</div>' +
-        '<div class="kpi-excl-summary">' +
+        '<div class="hero-24h-foot">' +
           '<span>' + escapeHtml(exclText + afterNote + unkNote) + '</span>' +
-          '<span>Exactly 24h counts as reviewed by deadline</span>' +
+          '<span>Descriptive only · non-causal</span>' +
         '</div>' +
       '</article>'
     );
@@ -752,16 +778,16 @@
 
   function renderBacklogSection(backlog, cohortTotal, hasIncompatibleFilter) {
     el.backlogCohortTag.textContent = hasIncompatibleFilter
-      ? 'Intake cohort (n=' + cohortTotal + '; ignores status/reviewer filter)'
-      : 'Intake cohort (n=' + cohortTotal + ')';
+      ? 'Intake cohort (n=' + cohortTotal + '; ignores status/rev filter)'
+      : 'Intake cohort · n=' + cohortTotal;
     el.backlogCohortTag.classList.toggle('callout-warn', hasIncompatibleFilter);
 
     if (backlog.awaitingCutoff) {
       el.backlogStats.innerHTML =
-        '<div class="conc-stat" style="grid-column:1/-1;">' +
-          '<div class="conc-stat-label">Pending Backlog</div>' +
-          '<div class="conc-stat-value">Awaiting cutoff</div>' +
-          '<div class="conc-stat-meta">Confirm the UTC observation cutoff above to measure open queue size and age distribution.</div>' +
+        '<div class="backlog-kv" style="grid-column:1/-1;">' +
+          '<span class="backlog-kv-label">Open Queue</span>' +
+          '<span class="backlog-kv-val">Awaiting cutoff</span>' +
+          '<span class="backlog-kv-sub">Confirm UTC cutoff above to inspect pending age</span>' +
         '</div>';
       el.backlogAgeChart.innerHTML =
         '<div class="empty-inline">Confirm a UTC observation cutoff timestamp above to render pending backlog age buckets.</div>';
@@ -773,46 +799,41 @@
     var maxAge = backlog.pendingCount > 0 ? formatWaitHours(backlog.maxAgeMinutes) : '—';
     var splitText = backlog.aiPendingCount + ' AI · ' + backlog.nonAiPendingCount + ' Non-AI' +
       (backlog.unknownAiPendingCount > 0 ? ' · ' + backlog.unknownAiPendingCount + ' Unk' : '');
+    var exclTotal = backlog.missingCreatedAtCount + backlog.invalidTimestampOrderCount + backlog.createdAfterCutoffCount;
 
     el.backlogStats.innerHTML =
-      '<div class="conc-stat">' +
-        '<div class="conc-stat-label">Pending Open</div>' +
-        '<div class="conc-stat-value">' + backlog.pendingCount + '</div>' +
-        '<div class="conc-stat-meta">' + escapeHtml(splitText) + '</div>' +
+      '<div class="backlog-kv">' +
+        '<span class="backlog-kv-label">Pending Open</span>' +
+        '<span class="backlog-kv-val">' + backlog.pendingCount + '</span>' +
+        '<span class="backlog-kv-sub">' + escapeHtml(splitText) + '</span>' +
       '</div>' +
-      '<div class="conc-stat">' +
-        '<div class="conc-stat-label">Median Open Age</div>' +
-        '<div class="conc-stat-value">' + escapeHtml(medAge) + '</div>' +
-        '<div class="conc-stat-meta">' + (backlog.pendingCount >= 2 && backlog.q1AgeMinutes !== null
+      '<div class="backlog-kv">' +
+        '<span class="backlog-kv-label">Median Age</span>' +
+        '<span class="backlog-kv-val">' + escapeHtml(medAge) + '</span>' +
+        '<span class="backlog-kv-sub">' + (backlog.pendingCount >= 2 && backlog.q1AgeMinutes !== null
           ? 'IQR ' + escapeHtml(formatWaitHours(backlog.q1AgeMinutes)) + '–' + escapeHtml(formatWaitHours(backlog.q3AgeMinutes))
-          : 'As of UTC cutoff') + '</div>' +
+          : 'At UTC cutoff') + '</span>' +
       '</div>' +
-      '<div class="conc-stat">' +
-        '<div class="conc-stat-label">Oldest Pending</div>' +
-        '<div class="conc-stat-value">' + escapeHtml(maxAge) + '</div>' +
-        '<div class="conc-stat-meta">' + (backlog.items.length > 0 ? escapeHtml(backlog.items[0].changeId) : 'None open') + '</div>' +
-      '</div>' +
-      '<div class="conc-stat">' +
-        '<div class="conc-stat-label">Excluded from Backlog</div>' +
-        '<div class="conc-stat-value">' + (backlog.missingCreatedAtCount + backlog.invalidTimestampOrderCount + backlog.createdAfterCutoffCount) + '</div>' +
-        '<div class="conc-stat-meta">miss=' + backlog.missingCreatedAtCount + ' · inv=' + backlog.invalidTimestampOrderCount + ' · post=' + backlog.createdAfterCutoffCount + '</div>' +
+      '<div class="backlog-kv">' +
+        '<span class="backlog-kv-label">Oldest Open</span>' +
+        '<span class="backlog-kv-val">' + escapeHtml(maxAge) + '</span>' +
+        '<span class="backlog-kv-sub">' + (backlog.items.length > 0 ? escapeHtml(backlog.items[0].changeId) : 'None open') + '</span>' +
       '</div>';
 
     var rendered = Charts.renderBacklogAgeSvg(backlog);
     if (rendered.isEmpty) {
       el.backlogAgeChart.innerHTML = '<div class="empty-inline">' + escapeHtml(rendered.summaryText) + '</div>';
-      el.backlogFooter.textContent = '';
+      el.backlogFooter.textContent = exclTotal > 0 ? 'Excluded: ' + exclTotal + ' (miss=' + backlog.missingCreatedAtCount + ', inv=' + backlog.invalidTimestampOrderCount + ', post=' + backlog.createdAfterCutoffCount + ')' : '';
     } else {
       el.backlogAgeChart.innerHTML = rendered.svg;
       el.backlogFooter.textContent =
         rendered.summaryText +
-        (backlog.reviewAfterCutoffCount > 0
-          ? ' · Includes ' + backlog.reviewAfterCutoffCount + ' review(s) occurring after cutoff (treated as open at cutoff)'
-          : '');
+        (exclTotal > 0 ? ' · Excl: ' + exclTotal + ' (inv=' + backlog.invalidTimestampOrderCount + ', miss=' + backlog.missingCreatedAtCount + ', post=' + backlog.createdAfterCutoffCount + ')' : '') +
+        (backlog.reviewAfterCutoffCount > 0 ? ' · ' + backlog.reviewAfterCutoffCount + ' post-cutoff review(s) open' : '');
     }
   }
 
-  function renderScorecardGrid(sc, horizon, hasIncompatibleFilter) {
+  function renderScorecardGrid(sc) {
     var ai = sc.ai;
     var nonAi = sc.nonAi;
 
@@ -849,7 +870,6 @@
     }
 
     var tiles = [
-      buildStillWaiting24hTile(horizon, hasIncompatibleFilter),
       buildKpiTile({
         title: 'Median First-Review Wait',
         unit: 'Hours',
@@ -1533,13 +1553,17 @@
         applyCutoffFromInput();
       }
     });
-    el.cutoffNowBtn.addEventListener('click', function () {
+    function onSetNowUtc() {
       var nowUtc = Date.now();
       el.cutoffInput.value = formatUtcForDatetimeLocal(nowUtc);
       state.cutoffMs = parseDatetimeLocalAsUtc(el.cutoffInput.value);
       state.cutoffConfirmed = true;
       renderAll();
-    });
+    }
+    el.cutoffNowBtn.addEventListener('click', onSetNowUtc);
+    if (el.mobileCutoffNowBtn) {
+      el.mobileCutoffNowBtn.addEventListener('click', onSetNowUtc);
+    }
 
     // Quick status pills
     var quickPills = document.querySelectorAll('.pill-btn[data-quick-status]');

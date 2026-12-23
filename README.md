@@ -148,7 +148,7 @@ Covers **28 unit tests** across:
 python -m unittest tests/e2e_browser_test.py -v
 ```
 
-Covers **7 Chromium browser E2E tests**:
+Covers **8 Chromium browser E2E tests**:
 1. Initial synthetic dashboard load, non-causal warning, fixed UTC cutoff, 24h tile, pending backlog chart, zero console/page errors, and zero network calls after initial static load.
 2. Custom CSV upload requiring explicit UTC cutoff confirmation (no silent inference from last review), 24h calculation (`1/2 = 50.0%`), and reset back to synthetic.
 3. Malformed CSV rejection preserving the prior valid dataset.
@@ -156,6 +156,7 @@ Covers **7 Chromium browser E2E tests**:
 5. Repeated CSV upload / async `FileReader` race-condition protection (slow stale upload cannot overwrite a newer upload).
 6. Narrow mobile viewport (`375x812`) with zero horizontal overflow, plus keyboard accessibility (`Tab`/`Enter`/`Escape` drawers and labeled UTC cutoff control).
 7. Direct `file://` protocol load under the strict zero-network Content Security Policy.
+8. Above-the-fold layout regression checks at `1440x960` desktop (`< 400px`) and `390x844` mobile (`< 500px`) with zero horizontal overflow.
 
 ### 3. CI & Free Static Hosting (GitHub Actions & GitHub Pages — ₹0)
 

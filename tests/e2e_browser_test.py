@@ -335,6 +335,46 @@ class ReviewQueueLensE2ETest(unittest.TestCase):
         finally:
             ctx.close()
 
+    def test_08_above_the_fold_hero_kpi_positions_desktop_and_mobile(self):
+        # Desktop 1440x960: primary 24h KPI card and hero numeral must appear well above 400px, with Backlog visible above fold
+        ctx_d, page_d, c_err_d, p_err_d, _ = self._new_page(viewport={"width": 1440, "height": 960})
+        try:
+            page_d.goto(self.base_url, wait_until="networkidle")
+            kpi_box = page_d.locator("article[aria-label='Still Waiting at 24 Hours']").bounding_box()
+            num_box = page_d.locator("article[aria-label='Still Waiting at 24 Hours'] .kpi-hero-num").first.bounding_box()
+            backlog_box = page_d.locator(".backlog-panel").bounding_box()
+            overflow_d = page_d.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+
+            self.assertIsNotNone(kpi_box)
+            self.assertIsNotNone(num_box)
+            self.assertIsNotNone(backlog_box)
+            self.assertLess(kpi_box["y"], 400, f"Desktop hero KPI card starts too low: y={kpi_box['y']}px")
+            self.assertLess(num_box["y"], 400, f"Desktop hero KPI numeral starts too low: y={num_box['y']}px")
+            self.assertLess(backlog_box["y"], 400, f"Desktop pending backlog starts too low: y={backlog_box['y']}px")
+            self.assertLessEqual(overflow_d, 1, f"Desktop horizontal overflow: {overflow_d}px")
+            self.assertEqual(c_err_d, [])
+            self.assertEqual(p_err_d, [])
+        finally:
+            ctx_d.close()
+
+        # Mobile 390x844: primary 24h KPI card and hero numeral must appear above 500px, with zero horizontal overflow
+        ctx_m, page_m, c_err_m, p_err_m, _ = self._new_page(viewport={"width": 390, "height": 844})
+        try:
+            page_m.goto(self.base_url, wait_until="networkidle")
+            kpi_box = page_m.locator("article[aria-label='Still Waiting at 24 Hours']").bounding_box()
+            num_box = page_m.locator("article[aria-label='Still Waiting at 24 Hours'] .kpi-hero-num").first.bounding_box()
+            overflow_m = page_m.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+
+            self.assertIsNotNone(kpi_box)
+            self.assertIsNotNone(num_box)
+            self.assertLess(kpi_box["y"], 500, f"Mobile hero KPI card starts too low: y={kpi_box['y']}px")
+            self.assertLess(num_box["y"], 500, f"Mobile hero KPI numeral starts too low: y={num_box['y']}px")
+            self.assertLessEqual(overflow_m, 1, f"Mobile 390px horizontal overflow: {overflow_m}px")
+            self.assertEqual(c_err_m, [])
+            self.assertEqual(p_err_m, [])
+        finally:
+            ctx_m.close()
+
 
 if __name__ == "__main__":
     unittest.main()
