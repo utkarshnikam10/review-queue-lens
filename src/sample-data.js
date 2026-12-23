@@ -18,6 +18,8 @@
     name: 'Synthetic Example Dataset (illustrative, not empirical)',
     filename: 'synthetic-review-queue.csv',
     deadlineDefinition: 'Accepted within 5 business days of creation (synthetic example)',
+    observationCutoffIso: '2026-03-13T18:00:00Z',
+    observationCutoffNote: 'Fixed synthetic snapshot cutoff 5 hours after the final observed timestamp (2026-03-13T13:00:00Z)',
     isSynthetic: true
   };
 

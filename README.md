@@ -10,9 +10,18 @@
 
 A **review queue** is the set of code changes awaiting human review. Measuring engineering delivery solely by code written or pull requests opened can miss downstream verification costs: wait times before first review, active human review effort, deadline acceptance, and later rework or defects.
 
-Empirical studies of AI-assisted coding report varying productivity outcomes depending on the population, tooling, task setting, and outcome measure. A proposed — **not yet established** — hypothesis is *shared-queue spillover*: if AI assistance raises the volume of changes awaiting a concentrated group of human reviewers, wait times could increase even for unrelated non-AI changes in the same queue.
+This project accompanies the research brief **“The AI Coding Productivity Measurement Gap”**. Empirical studies of AI-assisted coding report varying productivity outcomes depending on the population, tooling, task setting, and outcome measure. A proposed — **not yet established** — hypothesis is *shared-queue spillover*: faster AI-assisted authoring could increase the volume of changes awaiting concentrated human reviewer capacity, delaying even unrelated non-AI changes in the same queue.
 
-Review Queue Lens helps teams inspect their own review-queue logs side by side (AI-assisted vs. non-AI) with explicit valid denominators, missing-value counts, and reviewer concentration — as a practical diagnostic before or during a team pilot, not as evidence that spillover or causal uplift exists.
+Review Queue Lens helps teams inspect their own review-queue logs side by side (AI-assisted vs. non-AI) with a **fixed-horizon 24-hour waiting rate**, **pending backlog age snapshot**, completed-review wait medians, explicit valid denominators, missing-value counts, and reviewer concentration — as an exploratory diagnostic, **never** as proof that spillover or causal uplift exists.
+
+---
+
+## 60-Second Judging & Demo Walkthrough
+
+1. **Open the synthetic workbench (0–10s):** Open [index.html](index.html) directly in a browser (no install, no backend). Note the **Synthetic Demo** badge, the fixed synthetic UTC cutoff (`2026-03-13T18:00Z`), and the always-visible **Non-Causal Exploratory Scorecard** guardrail.
+2. **Compare Median Wait vs. Still Waiting at 24 Hours (10–25s):** Look at the featured **Still Waiting at 24 Hours** tile alongside **Median First-Review Wait**. Explain why both are needed: completed-review medians exclude open items (right-censoring), whereas the 24h fixed-horizon rate evaluates every intake-cohort change created at least 24h before the UTC cutoff (counting unreviewed and >24h-delayed items in the numerator while excluding <24h recent items).
+3. **Inspect Pending Backlog & Shared-Queue Concentration (25–45s):** Scroll to **Pending Backlog as of UTC Cutoff** (open queue count and age buckets) and **Shared-Queue Reviewer Load** (0–100% Top-K arc gauge + stacked AI/Non-AI bars). Click a reviewer bar (e.g., `rev-alex`) to cross-filter the queue — notice the amber callout showing that the 24h metric and Pending Backlog intentionally remain anchored to the **intake cohort** so status/reviewer filters cannot artificially hide unreviewed items.
+4. **State the censoring & causal limits, then reset (45–60s):** Highlight the flagged wrong-order row (`CHG-1028`) and the non-causal warning: synthetic numbers are illustrative only and observational queue summaries cannot prove AI causes delays. Click **Clear all** or **Reset** to return cleanly to the initial synthetic snapshot.
 
 ---
 
@@ -22,30 +31,34 @@ Review Queue Lens uses plain HTML, CSS, and JavaScript with **no installation, n
 
 ### 1. Explore the built-in synthetic example
 1. Open [index.html](index.html) directly in any modern browser (double-click or `File -> Open`), or optionally serve the folder locally (e.g., `python -m http.server 8000`).
-2. On startup, the app opens directly into the interactive dashboard populated with a clearly labelled **synthetic example dataset** (36 fabricated code changes over 2 weeks, matching [examples/synthetic-review-queue.csv](examples/synthetic-review-queue.csv), with a synthetic deadline rule of acceptance within 5 business days).
+2. On startup, the app opens directly into the interactive dashboard populated with a clearly labelled **synthetic example dataset** (36 fabricated code changes over 2 weeks, matching [examples/synthetic-review-queue.csv](examples/synthetic-review-queue.csv), with a fixed synthetic observation cutoff of `2026-03-13T18:00Z` and synthetic deadline rule of acceptance within 5 business days).
 3. Interact with the visuals to inspect messy, realistic queue logs:
+   - **Still Waiting at 24 Hours & Pending Backlog:** Compare the fixed-horizon 24h rate (AI-assisted, Non-AI, and Overall intake cohort) against the open backlog age distribution (`< 6h`, `6–24h`, `24–72h`, `≥ 72h`).
    - **Distribution & Effort Explorer:** Switch between First-Review Wait, Author Effort, Reviewer Effort (Box + IQR + individual change dots on honest zero-origin scales), and Author vs. Review Effort scatter (with a geometric 1:1 parity reference); hover or click any plotted change to open the docked Change Inspector with effort split and exact timestamps.
    - **Shared-Queue Reviewer Load & Queue Timeline:** Inspect the 0–100% Top-K concentration arc gauge and click any reviewer bar to cross-filter the dashboard. Switch the Queue Timeline between **Wait Over Time (UTC)** (chronological wait scatter with AI & Non-AI median reference lines) and **Daily Intake (count)** (click any day bar to filter to that UTC date).
-   - **Explicit exclusions:** **4 unreviewed changes** and **1 intentionally reversed timestamp (`CHG-1028`)** are excluded from wait medians, distribution plots, and reviewer concentration (never plotted or counted as 0); **2 unknown AI labels** are separated from the AI vs. Non-AI split while remaining visible in the shared-queue view, timeline, and table.
+   - **Explicit exclusions:** **4 unreviewed changes** and **1 intentionally reversed timestamp (`CHG-1028`)** are excluded from completed-review wait medians and reviewer concentration (never plotted or counted as 0); **2 recent unreviewed changes (`CHG-1035`, `CHG-1036`)** have `< 24h` follow-up before the synthetic cutoff and are excluded from the 24h denominator while remaining visible in Pending Backlog; **2 unknown AI labels** are included in Overall 24h, charts, and table while excluded from the AI vs. Non-AI comparison.
 
 ### 2. Upload your own team CSV
 1. Click **Data & Guide** (or **Download Example CSV** in the synthetic demo strip) to grab a ready-made column template.
-2. Export a recent 2–4 week window of code changes from your VCS/review tracker into a local UTF-8 CSV matching the schema below:
+2. Export a recent 2–4 week window of code changes from your VCS/review tracker into a local UTF-8 CSV matching the schema below (defensible client-side limits: **5 MiB** and **25,000 rows**):
    - Exclude automated bot accounts from `reviewer_id` and `first_review_at` so human review waits are not masked by bot comments.
    - Apply one consistent fixed deadline rule for `accepted_by_deadline` and one consistent follow-up window for `rework_or_defect` across both AI-assisted and non-AI rows.
    - Leave unknown fields blank or `NA` rather than filling in `0` or `false`.
 3. Click **Upload CSV** in the top bar or drag and drop your `.csv` file anywhere onto the browser window. Data is parsed strictly in browser memory.
-4. Click **Reset** at any time to clear your uploaded data and return to the synthetic example.
+4. **Confirm your real UTC export cutoff:** For uploaded CSVs, Review Queue Lens does **not** guess the observation cutoff from the last review timestamp. Enter the true UTC timestamp when your CSV was exported in the **Observation Cutoff (UTC)** bar and click **Confirm UTC Cutoff** to unlock the 24h metric and Pending Backlog.
+5. Click **Reset** at any time to cancel any pending read, clear your uploaded data, and return to the synthetic example.
 
 ### 3. How to interpret the scorecard
 - **Read medians alongside denominators (`n`), IQR, and missing counts:** Large missing counts or small `n` can swing medians and rates sharply.
-- **Check unreviewed counts alongside wait times:** Low wait medians paired with a large unreviewed backlog can reflect right-censoring rather than a fast queue.
-- **Compare within-group vs. shared-queue concentration:** The scorecard card shows Top-K concentration *within* AI-assisted reviews and *within* non-AI reviews separately; the Shared-Queue section shows whether both streams converge on the same busiest human reviewers.
+- **Pair Still Waiting at 24 Hours with completed-review medians and Pending Backlog:** Completed-review medians only reflect reviewed items; the 24h fixed-horizon rate handles right-censoring cleanly by fixing an eligible follow-up cohort, while Pending Backlog shows the current open queue age distribution.
+- **Compare within-group vs. shared-queue concentration:** The scorecard tile shows Top-K concentration *within* AI-assisted reviews and *within* non-AI reviews separately; the Shared-Queue section shows whether both streams converge on the same busiest human reviewers.
 
-### 4. Practical next steps
-If the exploratory scorecard flags long waits, high reviewer concentration, or elevated rework:
-- Use the findings to guide team discussion (e.g., broadening reviewer rotation, adjusting change size, or instrumenting missing fields) — **not** to judge individual engineers.
-- If you want to test whether AI tooling actually changes wait times, effort, or quality in your setting, run a small pre-registered pilot that assigns comparable tasks (or reviewer groups) at random, records actual tool use alongside assignment, and tracks wait, effort, acceptance, and rework over a fixed window.
+### 4. Proposed Next Controlled Pilot (Testing the Hypothesis Rigorously)
+Because Review Queue Lens is an **observatory scorecard** and cannot establish causation, testing whether AI-assisted authoring creates shared-queue review spillovers requires a controlled pilot rather than observational logs alone:
+- **Randomized comparable reviewer groups (cluster/stepped-wedge or immediate vs. delayed access):** Randomly assign comparable teams or reviewer pools (with baseline reviewer concentration measured *before* assignment) to immediate vs. delayed AI-tool access, rather than relying on developer self-selection.
+- **Standardized observation windows & fixed horizons:** Pre-register a fixed observation window, an explicit UTC export cutoff, a fixed-horizon waiting rate (such as Still Waiting at 24 Hours), a fixed acceptance deadline, and a fixed post-review rework/defect follow-up window applied identically across arms.
+- **Baseline & intention-to-treat measures:** Capture pre-rollout baseline wait times, review effort, acceptance, rework, and reviewer concentration; record refusals, crossovers, and actual tool usage alongside assigned arm; analyze by assigned condition first and report uncertainty and cross-group reviews.
+- **No fabricated findings:** This pilot design is a proposed test — not an observed result. Finding faster accepted work without meaningful increases in review effort, non-AI wait times, or rework would weaken the spillover hypothesis in that setting.
 
 ---
 
@@ -77,6 +90,12 @@ Each row represents one code change. A valid CSV must include all 9 required col
 
 Every metric is shown side by side for **AI-assisted** and **Non-AI** changes with its **valid denominator (`n`)** and **missing/excluded count**:
 
+- **Still Waiting at 24 Hours (`%` and `waiting / eligible`, Intake Cohort):**
+  - Evaluated against an explicit **UTC observation cutoff** (`2026-03-13T18:00Z` for the synthetic example; user-confirmed for uploaded CSVs).
+  - **Eligible denominator:** Intake-cohort changes with a valid `created_at` at least 24 elapsed hours before the UTC cutoff. Excludes missing `created_at`, flagged invalid timestamp order, changes created after cutoff, and recent changes with `< 24h` follow-up (each itemized).
+  - **Numerator:** Eligible changes with no first human review by `created_at + 24h` (missing review, review strictly after `created_at + 24h`, or review occurring after cutoff and thus not yet observed at cutoff). Exactly 24h counts as reviewed by the deadline.
+  - **Intake cohort isolation:** Uses date, search, and flagged-row filters, intentionally ignoring `reviewStatus` and `reviewer` filters that would artificially strip out unreviewed changes. Unknown AI labels are included in the Overall rate and excluded from the AI vs. Non-AI comparison.
+- **Pending Backlog as of UTC Cutoff (`count` & age buckets):** Open intake-cohort changes created on or before the UTC cutoff with no review observed by cutoff, grouped into `< 6h`, `6–24h`, `24–72h`, and `≥ 72h` age buckets (distinct from both the 24h rate and completed-review medians).
 - **Median First-Review Wait (`hours` & `minutes`):** Median of `first_review_at - created_at` across changes with both timestamps present and `first_review_at >= created_at` (plus IQR Q1–Q3 when `n >= 2`). Unreviewed rows, missing `created_at` rows, and flagged wrong-order rows are excluded and itemized — never counted as 0 wait.
 - **Median Author Effort (`minutes`):** Median of non-missing `author_effort_minutes` (plus IQR when `n >= 2`).
 - **Median Reviewer Effort (`minutes`):** Median of non-missing `review_effort_minutes` (plus IQR when `n >= 2`).
@@ -111,20 +130,39 @@ Every metric is shown side by side for **AI-assisted** and **Non-AI** changes wi
 
 ## Automated Test Coverage
 
-Automated tests use Node.js's built-in test runner (`node:test`, Node.js v18+):
+### 1. Unit Tests (Node.js built-in test runner, Node.js v18+)
 
 ```bash
 node --test tests/review-queue.test.js
 ```
 
-**What is covered by automated unit tests:**
-- [src/parser.js](src/parser.js): RFC 4180 CSV tokenization (BOM, CRLF, quoted fields, trailing characters after closing quotes, unclosed quotes), header validation (missing, empty, duplicate, and prototype-named extra columns), header-only rejection, accepted AI/boolean aliases, all 10 missing tokens, timezone offset conversion and UTC default, invalid calendar dates, wrong-order timestamp flagging, and duplicate/blank `change_id` rejection.
-- [src/metrics.js](src/metrics.js): Wait-time, author-effort, and reviewer-effort medians and IQR quartiles (`q1`, `q3`), acceptance and rework rates, valid denominators and itemized exclusion counts, strict valid-first-review concentration rules (excluding preassigned unreviewed rows, invalid-order rows, and missing-reviewer rows), prototype-named reviewer IDs (`toString`, `constructor`, `valueOf`, `__proto__`), Top-1/Top-K/Top-20% concentration and Top-K saturation (`uniqueReviewers < topK`), within-group vs. shared-queue concentration, empty/all-missing datasets, and all record filters including `onlyFlagged` and collision-free `reviewerFilter` modes (`all`, `missing`, `exact`).
-- [src/charts.js](src/charts.js): Zero-origin axis scaling (`computeNiceAxis`), Box + Dot-Strip distribution preparation & SVG rendering (verifying unreviewed, invalid-order, and missing values are never plotted at 0), Author vs. Review scatter preparation & SVG rendering, chronological Wait Over Time series with group median reference lines, UTC daily intake timeline aggregation & missing-`created_at` exclusions, 0–100% concentration arc gauge, Shared-Queue concentration SVG rendering, empty-state handling, and strict XML/HTML escaping of special/XSS-like CSV strings.
+Covers **28 unit tests** across:
+- [src/parser.js](src/parser.js): RFC 4180 CSV tokenization (BOM, CRLF, quoted fields, trailing characters after closing quotes, unclosed quotes), header validation (missing, empty, duplicate, and prototype-named extra columns), header-only rejection, 25,000-row limit enforcement, accepted AI/boolean aliases, all 10 missing tokens, timezone offset conversion and UTC default, invalid calendar dates, wrong-order timestamp flagging, and duplicate/blank `change_id` rejection.
+- [src/metrics.js](src/metrics.js): Fixed-horizon **Still Waiting at 24 Hours** (canonical 3-change example `25h/25h/11h -> 1/2 = 50%`, exact 24h boundary, late/unreviewed/after-cutoff reviews, missing/invalid/future timestamps, unknown AI labels, null cutoff, zero eligible denominator), **Pending Backlog** age buckets, intake-cohort isolation (`filterIntakeCohort`), wait/author/reviewer medians and IQR quartiles, acceptance and rework rates, strict valid-first-review concentration rules, prototype-named reviewer IDs, Top-K saturation, and collision-free `reviewerFilter`.
+- [src/charts.js](src/charts.js): Zero-origin axis scaling, Box + Dot-Strip distributions, Author vs. Review scatter, chronological Wait Over Time series, UTC daily intake timeline, Pending Backlog age SVG, 0–100% concentration arc gauge, SVG point capping for large datasets, empty states, and strict XML/HTML escaping.
 - [src/sample-data.js](src/sample-data.js) & [examples/synthetic-review-queue.csv](examples/synthetic-review-queue.csv): Byte-for-byte parity and expected parsed structure.
 
-**What is NOT covered by automated tests:**
-- [src/app.js](src/app.js) and [index.html](index.html) DOM event wiring, file upload/drag-and-drop flows, interactive hover/click state transitions, keyboard navigation, and live browser CSS/SVG layout rendering are **not** covered by automated browser tests (only syntax-checked with `node --check` and code-reviewed). Manual verification in a browser is recommended after UI changes.
+### 2. Browser End-to-End Tests (Playwright + Python `unittest`, dev-only)
+
+```bash
+python -m unittest tests/e2e_browser_test.py -v
+```
+
+Covers **8 Chromium browser E2E tests**:
+1. Initial synthetic dashboard load, non-causal warning, fixed UTC cutoff, 24h tile, pending backlog chart, zero console/page errors, and zero network calls after initial static load.
+2. Custom CSV upload requiring explicit UTC cutoff confirmation (no silent inference from last review), 24h calculation (`1/2 = 50.0%`), and reset back to synthetic.
+3. Malformed CSV rejection preserving the prior valid dataset.
+4. Table pagination, intake-cohort isolation under review-status filters, reviewer bar cross-filtering, and Clear all.
+5. Repeated CSV upload / async `FileReader` race-condition protection (slow stale upload cannot overwrite a newer upload).
+6. Narrow mobile viewport (`375x812`) with zero horizontal overflow, plus keyboard accessibility (`Tab`/`Enter`/`Escape` drawers and labeled UTC cutoff control).
+7. Direct `file://` protocol load under the strict zero-network Content Security Policy.
+8. Above-the-fold layout regression checks at `1440x960` desktop (`< 400px`) and `390x844` mobile (`< 500px`) with zero horizontal overflow.
+
+### 3. CI & Free Static Hosting (GitHub Actions & GitHub Pages — ₹0)
+
+- **CI workflow:** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs JS syntax checks, all Node unit tests, and the Playwright Chromium E2E suite on push and pull requests.
+- **Zero-cost GitHub Pages deployment:** [.github/workflows/pages.yml](.github/workflows/pages.yml) publishes the static files (`index.html`, `styles.css`, `src/`, `examples/`, `LICENSE`, `README.md`) with **no build step, no backend, no API keys, and ₹0 hosting cost**.
+  - To enable on GitHub: open **Settings → Pages**, set **Source** to **GitHub Actions**, and push to `main` (or trigger the **Deploy Static Site to GitHub Pages** workflow manually). All uploaded CSVs remain strictly in each visitor's browser.
 
 ---
 
@@ -132,20 +170,24 @@ node --test tests/review-queue.test.js
 
 ```text
 review-queue/
+├── .github/workflows/
+│   ├── ci.yml                          # Free GitHub Actions CI (Node unit + Playwright E2E)
+│   └── pages.yml                       # Free build-free GitHub Pages static deployment
 ├── index.html                          # Interactive browser dashboard (with zero-network CSP)
-├── styles.css                          # Accessible, responsive stylesheet with reduced-motion support
+├── styles.css                          # Accessible dark observability stylesheet + reduced motion
 ├── src/
-│   ├── parser.js                       # RFC 4180 CSV parser, schema validator & timestamp checks
-│   ├── metrics.js                      # Medians, IQR, rates, denominators, concentration & filters
-│   ├── charts.js                       # Pure, dependency-free SVG chart builders & zero-origin scales
-│   ├── sample-data.js                  # Embedded synthetic dataset (matches examples CSV)
-│   └── app.js                          # Interactive browser UI controller
+│   ├── parser.js                       # RFC 4180 CSV parser, validation, 5 MiB / 25k row limits
+│   ├── metrics.js                      # 24h fixed-horizon, pending backlog, medians, concentration & filters
+│   ├── charts.js                       # Pure SVG chart builders, zero-origin scales & point capping
+│   ├── sample-data.js                  # Embedded synthetic dataset & fixed UTC cutoff metadata
+│   └── app.js                          # Interactive controller, FileReader race guard, debounce & pagination
 ├── examples/
 │   └── synthetic-review-queue.csv      # Synthetic example CSV (36 rows)
 ├── tests/
-│   └── review-queue.test.js            # Automated unit tests (Node built-in test runner)
+│   ├── review-queue.test.js            # 28 automated Node.js unit tests
+│   └── e2e_browser_test.py             # 7 automated Playwright Chromium E2E tests
 ├── LICENSE                             # MIT License
-└── README.md                           # Documentation
+└── README.md                           # Documentation, 60s demo guide & pilot design
 ```
 
 ---

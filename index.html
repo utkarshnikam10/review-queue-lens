@@ -27,52 +27,46 @@
     </div>
   </div>
 
-  <!-- Sticky Translucent Top Utility Bar -->
+  <!-- Compact Single-Row Top Header -->
   <header class="app-header">
     <div class="container header-inner">
       <div class="brand-cluster">
         <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+          <svg viewBox="0 0 28 28" width="20" height="20" fill="none">
             <rect x="2" y="5" width="13" height="3.6" rx="1.8" fill="#818cf8" />
             <rect x="2" y="12" width="19" height="3.6" rx="1.8" fill="#2dd4bf" />
             <rect x="2" y="19" width="9" height="3.6" rx="1.8" fill="#64748b" />
-            <circle cx="20.5" cy="19.5" r="4.5" stroke="#f8fafc" stroke-width="1.8" fill="#0c0e13" />
+            <circle cx="20.5" cy="19.5" r="4.5" stroke="#f8fafc" stroke-width="1.8" fill="#191c20" />
             <path d="M23.8 22.8 26.4 25.4" stroke="#f8fafc" stroke-width="1.8" stroke-linecap="round" />
           </svg>
         </div>
-        <div class="brand-text">
-          <div class="brand-title-row">
-            <h1>Review Queue Lens</h1>
-            <span class="header-sep" aria-hidden="true">/</span>
-            <span id="dataset-badge" class="badge badge-synthetic" aria-live="polite">
-              Synthetic · 36 changes
-            </span>
-            <span class="privacy-pill" title="Zero network requests enforced by browser Content Security Policy">
-              <span class="dot" aria-hidden="true"></span>
-              Local-only · CSP
-            </span>
-          </div>
-          <p class="subtitle">
-            Exploratory review-queue telemetry for wait times, effort, outcomes, and shared reviewer load.
-          </p>
+        <div class="brand-title-row">
+          <h1>Review Queue Lens</h1>
+          <span class="header-sep" aria-hidden="true">/</span>
+          <span id="dataset-badge" class="badge badge-synthetic" aria-live="polite">
+            Synthetic · 36
+          </span>
+          <span class="meta-quiet" title="Zero network requests enforced by browser Content Security Policy">
+            <span class="dot-ok" aria-hidden="true"></span>Local-only
+          </span>
         </div>
       </div>
 
       <div class="header-actions">
-        <label for="csv-file-input" class="btn btn-primary" role="button" tabindex="0" id="upload-trigger">
+        <label for="csv-file-input" class="btn btn-primary btn-sm" role="button" tabindex="0" id="upload-trigger">
           Upload CSV
         </label>
         <input type="file" id="csv-file-input" accept=".csv,text/csv" class="sr-only" />
         <button
           type="button"
           id="toggle-data-drawer-btn"
-          class="btn btn-secondary"
+          class="btn btn-secondary btn-sm"
           aria-expanded="false"
           aria-controls="data-drawer"
         >
           Data &amp; Guide <span class="btn-caret" aria-hidden="true">▾</span>
         </button>
-        <button type="button" id="reset-sample-btn" class="btn btn-ghost">
+        <button type="button" id="reset-sample-btn" class="btn btn-ghost btn-sm">
           Reset
         </button>
       </div>
@@ -80,40 +74,26 @@
   </header>
 
   <main id="main-content" class="container">
-    <!-- Always-Visible Non-Causal Guardrail Strip -->
-    <section class="caution-ribbon" role="note" aria-labelledby="causal-warning-heading">
-      <span class="caution-tag" id="causal-warning-heading">
-        <span class="caution-dot" aria-hidden="true"></span>
-        Non-Causal Exploratory Scorecard
-      </span>
-      <p class="caution-text">
-        Side-by-side AI vs. Non-AI differences and shared reviewer load are <strong>descriptive only</strong> and
-        <strong>do not establish</strong> that AI assistance causes longer waits, effort shifts, rework, or queue spillover.
-      </p>
-      <a href="#limits-section" id="jump-to-limits-link" class="caution-link">Methodological limits &rarr;</a>
-    </section>
-
-    <!-- Compact Interactive Synthetic Demo Strip (hidden when user uploads own CSV) -->
-    <section id="synthetic-notice" class="demo-bar" aria-live="polite">
-      <div class="demo-bar-copy">
-        <span class="demo-bar-label">Synthetic Demo</span>
-        <span class="demo-bar-text">
-          36 fabricated changes (illustrative only, not empirical findings). Synthetic deadline:
-          <strong id="synthetic-deadline-note">Accepted within 5 business days of creation (synthetic example)</strong>.
-          Click any plotted point, reviewer bar, or timeline day to inspect &amp; cross-filter.
+    <!-- Visually Quiet Single-Line Non-Causal & Synthetic Indicator Strip -->
+    <section class="caveat-strip" role="note" aria-labelledby="causal-warning-heading">
+      <div class="caveat-main">
+        <span class="caveat-dot" aria-hidden="true"></span>
+        <span class="caveat-flag" id="causal-warning-heading">Non-Causal Exploratory Scorecard</span>
+        <span class="caveat-sentence">
+          Descriptive queue metrics only — differences do not prove AI causes delays or spillover.
+        </span>
+        <span id="synthetic-notice" class="caveat-synthetic" aria-live="polite">
+          Synthetic demo (illustrative, not empirical<span class="hide-mobile">; deadline: <span id="synthetic-deadline-note">5 business days</span></span>).
         </span>
       </div>
-      <div class="demo-bar-actions">
-        <button type="button" id="demo-open-guide-btn" class="btn btn-ghost btn-xs">
-          Use your CSV
-        </button>
-        <button type="button" id="demo-download-btn" class="btn btn-secondary btn-xs">
-          Download Example CSV
-        </button>
+      <div class="caveat-links">
+        <button type="button" id="demo-open-guide-btn" class="link-quiet hide-mobile">Use your CSV</button>
+        <button type="button" id="demo-download-btn" class="link-quiet hide-mobile">Example CSV</button>
+        <a href="#limits-section" id="jump-to-limits-link" class="link-quiet">Limits &rarr;</a>
       </div>
     </section>
 
-    <!-- Progressive Disclosure: Data Upload & First-Run Guide Drawer -->
+    <!-- Progressive Disclosure: Data Upload & First-Run Guide Drawer (Collapsed by default) -->
     <section id="data-drawer" class="drawer-panel hidden" aria-label="CSV upload and first-run guide">
       <div class="drawer-grid">
         <div class="drawer-upload-col">
@@ -129,7 +109,7 @@
               9 required columns: <code>change_id</code>, <code>ai_assisted</code>, <code>created_at</code>,
               <code>first_review_at</code>, <code>reviewer_id</code>, <code>author_effort_minutes</code>,
               <code>review_effort_minutes</code>, <code>accepted_by_deadline</code>, <code>rework_or_defect</code>.
-              Unknowns stay missing, never 0.
+              Max 5 MiB / 25,000 rows. Unknowns stay missing, never 0.
             </p>
           </div>
           <div class="drawer-actions-row">
@@ -151,9 +131,9 @@
           </div>
           <ol class="first-run-steps">
             <li>
-              <strong>Explore the synthetic workbench:</strong> Compare AI-assisted vs. Non-AI medians and distributions,
-              check denominators (<code>n</code>) and missing counts, and note how 4 unreviewed changes and 1 reversed
-              timestamp (<code>CHG-1028</code>) are excluded rather than zeroed.
+              <strong>Explore the synthetic workbench:</strong> Compare the 24h fixed-horizon waiting rate against completed-review
+              wait medians and pending backlog age; note how 4 unreviewed rows and 1 reversed timestamp (<code>CHG-1028</code>)
+              are excluded rather than zeroed.
             </li>
             <li>
               <strong>Export a 2–4 week snapshot:</strong> Download the example CSV as a template, exclude automated review
@@ -161,47 +141,62 @@
               rework window across both groups.
             </li>
             <li>
-              <strong>Drop &amp; inspect locally:</strong> Drop your CSV anywhere on the window. Use insights to surface
-              bottlenecks or plan a controlled pilot — never for individual surveillance.
+              <strong>Drop &amp; confirm UTC cutoff:</strong> Drop your CSV anywhere on the window, then confirm the real UTC
+              export timestamp in the toolbar to unlock 24h and pending-backlog metrics.
             </li>
           </ol>
         </div>
       </div>
     </section>
 
-    <!-- Status, Validation Errors & Compact Data-Quality Flag -->
+    <!-- Always-Visible Status & Validation Errors (Hidden unless triggered) -->
     <div id="upload-status" class="status-live" role="status" aria-live="polite"></div>
     <div id="validation-errors" class="alert alert-error hidden" role="alert"></div>
-    <div id="quality-warnings" class="alert alert-warning hidden" role="region" aria-label="Data quality warnings"></div>
 
-    <!-- Command & Filter Control Bar -->
-    <section class="toolbar-card" aria-label="Queue status quick filters and active controls">
-      <div class="toolbar-main-row">
-        <div class="quick-pills" role="group" aria-label="Quick queue status filter">
-          <button type="button" class="pill-btn is-active" data-quick-status="all" aria-pressed="true">
-            All <span id="pill-count-all" class="pill-count">0</span>
+    <!-- Compact Consolidated Controls Strip: UTC Cutoff + Filters Disclosure + Quality Flag -->
+    <section class="control-bar" aria-label="Observation cutoff, quick filters, and data quality controls">
+      <div class="control-row">
+        <div id="cutoff-bar" class="cutoff-inline" aria-label="Observation cutoff timestamp for 24-hour and pending backlog metrics">
+          <label for="cutoff-datetime-input" class="cutoff-label">Cutoff (UTC)</label>
+          <input
+            type="datetime-local"
+            id="cutoff-datetime-input"
+            class="cutoff-input"
+            aria-describedby="cutoff-help-text"
+            step="60"
+          />
+          <button type="button" id="cutoff-apply-btn" class="btn btn-secondary btn-xs">
+            Confirm
           </button>
-          <button type="button" class="pill-btn" data-quick-status="reviewed" aria-pressed="false">
-            Reviewed <span id="pill-count-reviewed" class="pill-count">0</span>
+          <button type="button" id="cutoff-now-btn" class="btn btn-ghost btn-xs hide-mobile" title="Fill current UTC clock time">
+            Now UTC
           </button>
-          <button type="button" class="pill-btn" data-quick-status="unreviewed" aria-pressed="false">
-            Unreviewed <span id="pill-count-unreviewed" class="pill-count">0</span>
-          </button>
-          <button type="button" class="pill-btn pill-btn-flag" data-quick-status="flagged" aria-pressed="false">
-            Flagged Order <span id="pill-count-flagged" class="pill-count">0</span>
-          </button>
+          <span id="cutoff-status-badge" class="cutoff-status-text">Fixed Synthetic Cutoff</span>
+          <span id="cutoff-help-text" class="sr-only">
+            Evaluates Still Waiting at 24 Hours (changes created at least 24 hours before cutoff) and pending backlog age as of this UTC timestamp.
+          </span>
         </div>
 
-        <div class="toolbar-right">
-          <div class="partition-chips" aria-label="Filtered group counts">
-            <span class="mini-chip chip-ai"><span class="chip-dot dot-ai"></span>AI <strong id="count-ai">0</strong></span>
-            <span class="mini-chip chip-nonai"><span class="chip-dot dot-nonai"></span>Non-AI <strong id="count-nonai">0</strong></span>
-            <span id="chip-unknown-wrap" class="mini-chip chip-unknown"><span class="chip-dot dot-unknown"></span>Unknown <strong id="count-unknown-ai">0</strong></span>
+        <div class="control-actions">
+          <div class="quick-pills hide-mobile" role="group" aria-label="Quick queue status filter">
+            <button type="button" class="pill-btn is-active" data-quick-status="all" aria-pressed="true">
+              All <span id="pill-count-all" class="pill-count">0</span>
+            </button>
+            <button type="button" class="pill-btn" data-quick-status="reviewed" aria-pressed="false">
+              Reviewed <span id="pill-count-reviewed" class="pill-count">0</span>
+            </button>
+            <button type="button" class="pill-btn" data-quick-status="unreviewed" aria-pressed="false">
+              Unreviewed <span id="pill-count-unreviewed" class="pill-count">0</span>
+            </button>
+            <button type="button" class="pill-btn pill-btn-flag" data-quick-status="flagged" aria-pressed="false">
+              Flagged <span id="pill-count-flagged" class="pill-count">0</span>
+            </button>
           </div>
+
           <button
             type="button"
             id="toggle-filters-btn"
-            class="btn btn-secondary btn-sm"
+            class="btn btn-secondary btn-xs"
             aria-expanded="false"
             aria-controls="advanced-filters"
           >
@@ -210,19 +205,32 @@
         </div>
       </div>
 
-      <!-- Removable Active Filter Chips -->
+      <!-- Cutoff Confirmation / Contradictory Timestamp Warning (Only shown when needed) -->
+      <div id="cutoff-warning" class="cutoff-warning hidden" role="status" aria-live="polite"></div>
+
+      <!-- Compact Expandable Data-Quality Flag (single quiet line when collapsed) -->
+      <div id="quality-warnings" class="quality-inline hidden" role="region" aria-label="Data quality warnings"></div>
+
+      <!-- Removable Active Filter Chips (Only shown when filters active) -->
       <div id="active-chips-row" class="active-chips-row hidden" aria-label="Active filters">
         <span id="filter-count" class="muted-text">Showing 0 of 0 changes</span>
         <div id="active-chips-list" class="active-chips-list"></div>
         <button type="button" id="clear-all-filters-btn" class="link-btn">Clear all</button>
       </div>
 
-      <!-- Progressive Disclosure: Advanced Filters Drawer -->
+      <!-- Progressive Disclosure: Consolidated Filters & Partition Drawer -->
       <div id="advanced-filters" class="advanced-filters hidden" aria-labelledby="filters-heading">
         <div class="adv-filter-header">
-          <h2 id="filters-heading" class="sr-only">Advanced Filters</h2>
-          <span id="adv-filter-summary" class="muted-text">Filter by search, UTC date range, status, or reviewer</span>
-          <button type="button" id="reset-filters-btn" class="btn btn-ghost btn-xs">Reset Filters</button>
+          <div class="partition-chips" aria-label="Filtered group counts">
+            <h2 id="filters-heading" class="sr-only">Queue Filters</h2>
+            <span class="mini-chip chip-ai"><span class="chip-dot dot-ai"></span>AI <strong id="count-ai">0</strong></span>
+            <span class="mini-chip chip-nonai"><span class="chip-dot dot-nonai"></span>Non-AI <strong id="count-nonai">0</strong></span>
+            <span id="chip-unknown-wrap" class="mini-chip chip-unknown"><span class="chip-dot dot-unknown"></span>Unknown <strong id="count-unknown-ai">0</strong></span>
+          </div>
+          <div class="adv-filter-actions">
+            <button type="button" id="mobile-cutoff-now-btn" class="btn btn-ghost btn-xs show-mobile">Set Now UTC</button>
+            <button type="button" id="reset-filters-btn" class="btn btn-ghost btn-xs">Reset Filters</button>
+          </div>
         </div>
         <div class="filter-grid">
           <div class="field">
@@ -268,30 +276,46 @@
       <button type="button" id="empty-reset-filters-btn" class="btn btn-primary">Reset Filters</button>
     </section>
 
-    <!-- Main Analytical Dashboard Workspace -->
+    <!-- Main Data-First Analytical Workspace -->
     <div id="scorecard-content" class="dashboard-stage">
-      <!-- 1. Seamless Hairline Bento KPI Scorecard -->
+      <!-- HERO SECTION: Still Waiting at 24 Hours + Pending Backlog Snapshot (Immediately Above the Fold) -->
+      <section class="hero-grid" aria-label="Primary 24-hour waiting rate and pending backlog snapshot">
+        <!-- Hero Left: Still Waiting at 24 Hours (Rendered dynamically) -->
+        <div id="hero-24h-slot" class="hero-slot"></div>
+
+        <!-- Hero Right: Compact Pending Backlog Snapshot -->
+        <section class="panel backlog-panel" aria-labelledby="backlog-heading">
+          <div class="hero-card-header">
+            <h2 id="backlog-heading">Pending Backlog as of UTC Cutoff</h2>
+            <span id="backlog-cohort-tag" class="subtle-tag">Intake cohort</span>
+          </div>
+          <div id="backlog-stats" class="backlog-strip"></div>
+          <div id="backlog-age-chart" class="viz-canvas-wrap viz-compact"></div>
+          <div id="backlog-footer" class="viz-footer"></div>
+        </section>
+      </section>
+
+      <!-- Cohort / Unknown AI contextual notices (only visible when relevant) -->
+      <div id="contextual-notices" class="contextual-notices hidden">
+        <div id="cohort-filter-notice" class="inline-callout callout-warn hidden" role="status" aria-live="polite"></div>
+        <div id="unknown-ai-callout" class="inline-callout hidden"></div>
+      </div>
+
+      <!-- 2. Side-by-Side Secondary Scorecard (Completed Wait, Effort, Outcomes, Concentration) -->
       <section class="bento-section" aria-labelledby="scorecard-heading">
         <div class="section-bar">
-          <div>
-            <span class="eyebrow">Side-by-Side Comparison</span>
-            <h2 id="scorecard-heading">AI-Assisted vs. Non-AI Scorecard</h2>
-          </div>
-          <div class="section-bar-right">
-            <div id="unknown-ai-callout" class="inline-callout hidden"></div>
-            <span class="section-hint">Click wait or effort tiles to focus distribution &rarr;</span>
-          </div>
+          <h2 id="scorecard-heading">AI-Assisted vs. Non-AI Scorecard</h2>
+          <span class="section-hint">Click wait or effort tiles to focus distribution &rarr;</span>
         </div>
         <div id="scorecard-grid" class="kpi-bento-grid"></div>
       </section>
 
-      <!-- 2. Hero Interactive Visual Workbench -->
+      <!-- 3. Primary Interactive Visual Workbench -->
       <div class="viz-grid-primary">
-        <!-- Primary Left: Distribution & Tradeoff Explorer + Docked Trace Inspector -->
+        <!-- Left: Distribution & Tradeoff Explorer + Docked Trace Inspector -->
         <section class="panel viz-panel" aria-labelledby="dist-heading">
           <div class="panel-header">
             <div>
-              <span class="eyebrow">Task-Level Distribution</span>
               <h2 id="dist-heading">Distribution &amp; Effort Explorer</h2>
               <p class="panel-subtitle">
                 Every valid code change plotted alongside its group median and IQR (Q1–Q3) on a zero-origin scale.
@@ -327,7 +351,7 @@
               Unknown AI
             </span>
             <span class="legend-item">
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4" fill="#0c0e13" stroke="#f59e0b" stroke-width="2" /></svg>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4" fill="#191c20" stroke="#f59e0b" stroke-width="2" /></svg>
               Rework / Defect ring
             </span>
           </div>
@@ -344,11 +368,10 @@
           <div id="distribution-footer" class="viz-footer"></div>
         </section>
 
-        <!-- Primary Right: Shared-Queue Reviewer Load & Concentration Gauge -->
+        <!-- Right: Shared-Queue Reviewer Load & Concentration Gauge -->
         <section class="panel viz-panel" aria-labelledby="concentration-heading">
           <div class="panel-header">
             <div>
-              <span class="eyebrow">Shared Capacity</span>
               <h2 id="concentration-heading">Shared-Queue Reviewer Load</h2>
               <p class="panel-subtitle">
                 Valid first reviews across the filtered queue (excludes unreviewed, preassigned, and invalid-order rows).
@@ -377,11 +400,10 @@
         </section>
       </div>
 
-      <!-- 3. Dual-Mode Queue Timeline Workbench -->
+      <!-- 4. Dual-Mode Queue Timeline Workbench -->
       <section class="panel viz-panel" aria-labelledby="timeline-heading">
         <div class="panel-header">
           <div>
-            <span class="eyebrow">Chronological Queue View</span>
             <h2 id="timeline-heading">Queue Timeline (UTC)</h2>
             <p id="timeline-subtitle" class="panel-subtitle">
               Valid first-review wait times plotted chronologically by creation time with AI &amp; Non-AI median reference lines.
@@ -400,11 +422,10 @@
         <div id="timeline-footer" class="viz-footer"></div>
       </section>
 
-      <!-- 4. Drill-Down Queue Ledger (Table) -->
+      <!-- 5. Paginated Queue Ledger Table -->
       <section class="panel" aria-labelledby="table-heading">
         <div class="panel-header">
           <div>
-            <span class="eyebrow">Row-Level Ledger</span>
             <h2 id="table-heading">Code Changes in Queue</h2>
             <p class="panel-subtitle">
               Click any column header to sort; click a row to inspect and highlight it in the charts. Missing values appear as <em>Missing</em>, never 0.
@@ -412,9 +433,17 @@
           </div>
           <div class="table-controls">
             <span id="table-showing-label" class="muted-text"></span>
-            <button type="button" id="toggle-all-rows-btn" class="btn btn-secondary btn-sm hidden">
-              Show all rows
-            </button>
+            <label for="page-size-select" class="sr-only">Rows per page</label>
+            <select id="page-size-select" class="table-page-select" aria-label="Rows per page">
+              <option value="10" selected>10 / page</option>
+              <option value="25">25 / page</option>
+              <option value="50">50 / page</option>
+            </select>
+            <div class="pagination-btns" role="group" aria-label="Table pagination">
+              <button type="button" id="table-prev-btn" class="btn btn-secondary btn-xs" disabled>&larr; Prev</button>
+              <span id="table-page-indicator" class="muted-text page-indicator">Page 1 of 1</span>
+              <button type="button" id="table-next-btn" class="btn btn-secondary btn-xs" disabled>Next &rarr;</button>
+            </div>
           </div>
         </div>
         <div class="table-wrap">
@@ -442,7 +471,6 @@
     <section id="limits-section" class="panel docs-card" aria-labelledby="docs-heading">
       <div class="panel-header">
         <div>
-          <span class="eyebrow">Documentation &amp; Methodology</span>
           <h2 id="docs-heading">Schema, Definitions &amp; Methodological Limits</h2>
           <p class="panel-subtitle">Reference guide for preparing local CSVs and interpreting review-queue metrics responsibly.</p>
         </div>
@@ -452,8 +480,8 @@
         <summary>CSV Schema, Aliases, Missing Tokens &amp; Timezone Rules</summary>
         <div class="doc-content">
           <p>
-            Upload a UTF-8 CSV with at least one data row (one row per code change). Column headers are matched
-            case-insensitively; extra columns are ignored. Unknown or empty values (<code>""</code>, <code>NA</code>,
+            Upload a UTF-8 CSV with at least one data row (one row per code change; max 5 MiB / 25,000 rows). Column headers
+            are matched case-insensitively; extra columns are ignored. Unknown or empty values (<code>""</code>, <code>NA</code>,
             <code>N/A</code>, <code>null</code>, <code>none</code>, <code>unknown</code>, <code>unk</code>,
             <code>?</code>, <code>-</code>, <code>missing</code>) are stored as <strong>missing</strong>,
             never zero or false. Header-only files and malformed CSVs are rejected without discarding your loaded data.
@@ -484,12 +512,12 @@
                 <tr>
                   <td><code>created_at</code></td>
                   <td>ISO 8601 timestamp (e.g., <code>2026-03-02T09:15:00Z</code> or <code>2026-03-02T11:15:00+02:00</code>)</td>
-                  <td>Explicit timezone offsets are converted to UTC; timestamps without an offset default to UTC (<code>Z</code>). Unknowns treated as missing (excluded from wait denominator and timeline). Invalid dates/formats rejected.</td>
+                  <td>Explicit timezone offsets are converted to UTC; timestamps without an offset default to UTC (<code>Z</code>). Unknowns treated as missing (excluded from wait denominator, 24h denominator, backlog, and timeline). Invalid dates/formats rejected.</td>
                 </tr>
                 <tr>
                   <td><code>first_review_at</code></td>
                   <td>ISO 8601 timestamp (same timezone rules as <code>created_at</code>)</td>
-                  <td>Blank/unknown = unreviewed (excluded from wait median and reviewer concentration, never 0). If earlier than <code>created_at</code>, flagged and excluded from both wait calculations and reviewer concentration.</td>
+                  <td>Blank/unknown = unreviewed (excluded from wait median and reviewer concentration, never 0). If earlier than <code>created_at</code>, flagged and excluded from wait, 24h, backlog, and reviewer concentration.</td>
                 </tr>
                 <tr>
                   <td><code>reviewer_id</code></td>
@@ -526,6 +554,22 @@
         <summary>Metric Definitions, Honest Scales &amp; Inclusion Rules</summary>
         <div class="doc-content">
           <ul>
+            <li>
+              <strong>Still Waiting at 24 Hours (Fixed-Horizon %, Intake Cohort):</strong>
+              Among changes created at least 24 elapsed hours before the confirmed UTC observation cutoff (excluding missing
+              <code>created_at</code>, invalid timestamp order, changes created after cutoff, and recent changes with &lt; 24h
+              follow-up), the share with no first human review by <code>created_at + 24h</code> (missing review, review
+              strictly after 24h, or review occurring after the cutoff and thus not yet observed). A review at
+              <em>exactly</em> 24h counts as reviewed by the deadline. Evaluated on the intake cohort (date/search/flagged
+              filters), ignoring review-status and reviewer filters that would artificially strip out unreviewed items.
+              Unknown AI labels are included in the Overall rate and excluded from the AI vs. Non-AI comparison.
+            </li>
+            <li>
+              <strong>Pending Backlog &amp; Age Distribution (as of UTC Cutoff):</strong>
+              Count and age buckets (&lt; 6h, 6–24h, 24–72h, &ge; 72h) of intake-cohort changes created on or before the
+              UTC cutoff that have no review observed by cutoff. Kept distinct from both the 24h fixed-horizon rate and
+              completed-review medians.
+            </li>
             <li>
               <strong>Median First-Review Wait (hours &amp; minutes):</strong>
               Median elapsed time <code>first_review_at &minus; created_at</code> across changes with valid ordered timestamps.
@@ -570,7 +614,7 @@
             <li>
               <strong>Right-censoring of unreviewed changes:</strong> Excluding unreviewed items avoids zero-wait
               distortion, but medians over reviewed items alone can understate true wait times when recent or stalled
-              changes are still waiting in the queue. Always inspect the unreviewed count alongside wait medians.
+              changes are still waiting in the queue. Always inspect the 24h fixed-horizon rate and Pending Backlog alongside wait medians.
             </li>
             <li>
               <strong>Small samples &amp; Top-K saturation:</strong> No confidence or uncertainty intervals are shown.

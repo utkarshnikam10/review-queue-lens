@@ -18,6 +18,9 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  var MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MiB defensible client-side CSV size limit
+  var MAX_DATA_ROWS = 25000;            // 25,000 rows keeps synchronous in-memory stats responsive
+
   var REQUIRED_COLUMNS = [
     'change_id',
     'ai_assisted',
@@ -409,6 +412,21 @@
       };
     }
 
+    var dataRowCount = parsed.rows.length - 1;
+    if (dataRowCount > MAX_DATA_ROWS) {
+      return {
+        ok: false,
+        errors: [
+          'CSV exceeds the maximum supported limit of ' + MAX_DATA_ROWS.toLocaleString() +
+          ' code change rows (found ' + dataRowCount.toLocaleString() +
+          '). Filter to a smaller window (e.g., 2–4 weeks) before uploading.'
+        ],
+        warnings: [],
+        records: [],
+        extraColumns: extraColumns
+      };
+    }
+
     var expectedColCount = rawHeaders.length;
     var errors = [];
     var warnings = [];
@@ -572,6 +590,8 @@
   }
 
   return {
+    MAX_FILE_BYTES: MAX_FILE_BYTES,
+    MAX_DATA_ROWS: MAX_DATA_ROWS,
     REQUIRED_COLUMNS: REQUIRED_COLUMNS,
     MISSING_TOKENS: Array.from(MISSING_TOKENS),
     isMissingToken: isMissingToken,
