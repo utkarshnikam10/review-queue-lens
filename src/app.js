@@ -601,9 +601,9 @@
   }
 
   function buildWaitDenomText(waitStat) {
-    var parts = ['n=' + waitStat.validCount, 'miss=' + waitStat.missingCount];
+    var parts = ['n=' + waitStat.validCount, waitStat.missingCount + ' missing'];
     var reasons = [];
-    if (waitStat.unreviewedCount > 0) reasons.push(waitStat.unreviewedCount + ' unrev');
+    if (waitStat.unreviewedCount > 0) reasons.push(waitStat.unreviewedCount + ' unreviewed');
     if (waitStat.invalidTimestampOrderCount > 0) reasons.push(waitStat.invalidTimestampOrderCount + ' invalid');
     if (waitStat.missingCreatedAtCount > 0) reasons.push(waitStat.missingCreatedAtCount + ' no created');
     if (reasons.length > 0) parts.push('(' + reasons.join(', ') + ')');
@@ -611,15 +611,15 @@
   }
 
   function buildConcentrationDenomText(conc) {
-    var parts = ['n=' + conc.validCount, 'excl=' + conc.missingCount];
+    var parts = ['n=' + conc.validCount, conc.missingCount + ' excluded'];
     var reasons = [];
     if (conc.unreviewedCount > 0) {
-      var u = conc.unreviewedCount + ' unrev';
+      var u = conc.unreviewedCount + ' unreviewed';
       if (conc.preassignedUnreviewedCount > 0) u += ' (' + conc.preassignedUnreviewedCount + ' preassigned)';
       reasons.push(u);
     }
     if (conc.invalidTimestampOrderCount > 0) reasons.push(conc.invalidTimestampOrderCount + ' invalid');
-    if (conc.reviewedMissingReviewerCount > 0) reasons.push(conc.reviewedMissingReviewerCount + ' no rev');
+    if (conc.reviewedMissingReviewerCount > 0) reasons.push(conc.reviewedMissingReviewerCount + ' no reviewer');
     if (reasons.length > 0) parts.push('(' + reasons.join(', ') + ')');
     return parts.join(' · ');
   }
@@ -683,12 +683,10 @@
 
     var headerHtml =
       '<div class="hero-card-header">' +
-        '<div>' +
-          '<span class="eyebrow">Fixed-Horizon Primary Metric</span>' +
-          '<div class="kpi-tile-title-wrap">' +
-            '<h2>Still Waiting at 24 Hours</h2>' +
-            '<button type="button" class="info-tip" title="' + escapeHtml(tooltipText) + '" aria-label="Explain Still Waiting at 24 Hours metric">?</button>' +
-          '</div>' +
+        '<div class="kpi-tile-title-wrap">' +
+          '<h2>Still Waiting at 24 Hours</h2>' +
+          '<button type="button" class="info-tip" id="toggle-24h-help-btn" title="' + escapeHtml(tooltipText) +
+          '" aria-label="Explain Still Waiting at 24 Hours metric" aria-expanded="false" aria-controls="horizon-24h-help">?</button>' +
         '</div>' +
         '<span class="subtle-tag ' + (hasIncompatibleFilter ? 'callout-warn' : '') + '">' +
           (ov.awaitingCutoff
@@ -697,7 +695,8 @@
               ? 'Intake cohort · As of ' + escapeHtml(formatIsoShort(ov.cutoffMs))
               : 'As of ' + escapeHtml(formatIsoShort(ov.cutoffMs)))) +
         '</span>' +
-      '</div>';
+      '</div>' +
+      '<p id="horizon-24h-help" class="inline-help-note hidden">' + escapeHtml(tooltipText) + '</p>';
 
     if (ov.awaitingCutoff) {
       return (
@@ -731,7 +730,7 @@
           '<div class="kpi-bar-track" aria-hidden="true">' +
             '<div class="kpi-bar-fill ' + barClass + '" style="width:' + pctW.toFixed(1) + '%"></div>' +
           '</div>' +
-          '<div class="kpi-denom-line">elig=' + stat.eligibleCount + ' · excl=' + stat.excludedCount + '</div>' +
+          '<div class="kpi-denom-line">' + stat.eligibleCount + ' eligible · ' + stat.excludedCount + ' excluded</div>' +
         '</div>'
       );
     }
@@ -1650,6 +1649,17 @@
       if (state.filters.hideFlagged) state.filters.onlyFlagged = false;
       state.page = 1;
       renderAll();
+    });
+
+    // Keyboard & click toggle for accessible 24h metric explanation note
+    el.hero24hSlot.addEventListener('click', function (e) {
+      var btn = e.target.closest('#toggle-24h-help-btn');
+      if (!btn) return;
+      var note = document.getElementById('horizon-24h-help');
+      if (!note) return;
+      var willShow = note.classList.contains('hidden');
+      note.classList.toggle('hidden', !willShow);
+      btn.setAttribute('aria-expanded', willShow ? 'true' : 'false');
     });
 
     // KPI Bento Tile click -> switch Distribution Explorer tab

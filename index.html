@@ -36,7 +36,7 @@
             <rect x="2" y="5" width="13" height="3.6" rx="1.8" fill="#818cf8" />
             <rect x="2" y="12" width="19" height="3.6" rx="1.8" fill="#2dd4bf" />
             <rect x="2" y="19" width="9" height="3.6" rx="1.8" fill="#64748b" />
-            <circle cx="20.5" cy="19.5" r="4.5" stroke="#f8fafc" stroke-width="1.8" fill="#0c0e13" />
+            <circle cx="20.5" cy="19.5" r="4.5" stroke="#f8fafc" stroke-width="1.8" fill="#191c20" />
             <path d="M23.8 22.8 26.4 25.4" stroke="#f8fafc" stroke-width="1.8" stroke-linecap="round" />
           </svg>
         </div>
@@ -77,6 +77,7 @@
     <!-- Visually Quiet Single-Line Non-Causal & Synthetic Indicator Strip -->
     <section class="caveat-strip" role="note" aria-labelledby="causal-warning-heading">
       <div class="caveat-main">
+        <span class="caveat-dot" aria-hidden="true"></span>
         <span class="caveat-flag" id="causal-warning-heading">Non-Causal Exploratory Scorecard</span>
         <span class="caveat-sentence">
           Descriptive queue metrics only — differences do not prove AI causes delays or spillover.
@@ -285,10 +286,7 @@
         <!-- Hero Right: Compact Pending Backlog Snapshot -->
         <section class="panel backlog-panel" aria-labelledby="backlog-heading">
           <div class="hero-card-header">
-            <div>
-              <span class="eyebrow">Open Queue Snapshot</span>
-              <h2 id="backlog-heading">Pending Backlog as of UTC Cutoff</h2>
-            </div>
+            <h2 id="backlog-heading">Pending Backlog as of UTC Cutoff</h2>
             <span id="backlog-cohort-tag" class="subtle-tag">Intake cohort</span>
           </div>
           <div id="backlog-stats" class="backlog-strip"></div>
@@ -306,10 +304,7 @@
       <!-- 2. Side-by-Side Secondary Scorecard (Completed Wait, Effort, Outcomes, Concentration) -->
       <section class="bento-section" aria-labelledby="scorecard-heading">
         <div class="section-bar">
-          <div>
-            <span class="eyebrow">Side-by-Side Descriptive Breakdown</span>
-            <h2 id="scorecard-heading">AI-Assisted vs. Non-AI Scorecard</h2>
-          </div>
+          <h2 id="scorecard-heading">AI-Assisted vs. Non-AI Scorecard</h2>
           <span class="section-hint">Click wait or effort tiles to focus distribution &rarr;</span>
         </div>
         <div id="scorecard-grid" class="kpi-bento-grid"></div>
@@ -321,7 +316,6 @@
         <section class="panel viz-panel" aria-labelledby="dist-heading">
           <div class="panel-header">
             <div>
-              <span class="eyebrow">Task-Level Distribution</span>
               <h2 id="dist-heading">Distribution &amp; Effort Explorer</h2>
               <p class="panel-subtitle">
                 Every valid code change plotted alongside its group median and IQR (Q1–Q3) on a zero-origin scale.
@@ -357,7 +351,7 @@
               Unknown AI
             </span>
             <span class="legend-item">
-              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4" fill="#0c0e13" stroke="#f59e0b" stroke-width="2" /></svg>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4" fill="#191c20" stroke="#f59e0b" stroke-width="2" /></svg>
               Rework / Defect ring
             </span>
           </div>
@@ -378,7 +372,6 @@
         <section class="panel viz-panel" aria-labelledby="concentration-heading">
           <div class="panel-header">
             <div>
-              <span class="eyebrow">Shared Capacity</span>
               <h2 id="concentration-heading">Shared-Queue Reviewer Load</h2>
               <p class="panel-subtitle">
                 Valid first reviews across the filtered queue (excludes unreviewed, preassigned, and invalid-order rows).
@@ -411,7 +404,6 @@
       <section class="panel viz-panel" aria-labelledby="timeline-heading">
         <div class="panel-header">
           <div>
-            <span class="eyebrow">Chronological Queue View</span>
             <h2 id="timeline-heading">Queue Timeline (UTC)</h2>
             <p id="timeline-subtitle" class="panel-subtitle">
               Valid first-review wait times plotted chronologically by creation time with AI &amp; Non-AI median reference lines.
@@ -434,7 +426,6 @@
       <section class="panel" aria-labelledby="table-heading">
         <div class="panel-header">
           <div>
-            <span class="eyebrow">Row-Level Ledger</span>
             <h2 id="table-heading">Code Changes in Queue</h2>
             <p class="panel-subtitle">
               Click any column header to sort; click a row to inspect and highlight it in the charts. Missing values appear as <em>Missing</em>, never 0.
@@ -480,7 +471,6 @@
     <section id="limits-section" class="panel docs-card" aria-labelledby="docs-heading">
       <div class="panel-header">
         <div>
-          <span class="eyebrow">Documentation &amp; Methodology</span>
           <h2 id="docs-heading">Schema, Definitions &amp; Methodological Limits</h2>
           <p class="panel-subtitle">Reference guide for preparing local CSVs and interpreting review-queue metrics responsibly.</p>
         </div>

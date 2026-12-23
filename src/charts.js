@@ -30,37 +30,10 @@
   }
 
   /**
-   * Shared SVG <defs> for dot-matrix plot backdrop and luminous series gradients.
-   * Prefix keeps IDs unique across multiple inline SVGs in the same document.
+   * Shared SVG <defs> placeholder (clean matte aesthetic — no decorative dot textures or glossy gradients).
    */
-  function buildChartDefs(prefix) {
-    return (
-      '<defs>' +
-        '<pattern id="' + prefix + '-dots" width="16" height="16" patternUnits="userSpaceOnUse">' +
-          '<circle cx="1.5" cy="1.5" r="0.9" fill="rgba(148,163,184,0.16)" />' +
-        '</pattern>' +
-        '<linearGradient id="' + prefix + '-ai-h" x1="0%" y1="0%" x2="100%" y2="0%">' +
-          '<stop offset="0%" stop-color="#6366f1" />' +
-          '<stop offset="100%" stop-color="#818cf8" />' +
-        '</linearGradient>' +
-        '<linearGradient id="' + prefix + '-nonai-h" x1="0%" y1="0%" x2="100%" y2="0%">' +
-          '<stop offset="0%" stop-color="#0d9488" />' +
-          '<stop offset="100%" stop-color="#2dd4bf" />' +
-        '</linearGradient>' +
-        '<linearGradient id="' + prefix + '-ai-v" x1="0%" y1="100%" x2="0%" y2="0%">' +
-          '<stop offset="0%" stop-color="#4f46e5" />' +
-          '<stop offset="100%" stop-color="#818cf8" />' +
-        '</linearGradient>' +
-        '<linearGradient id="' + prefix + '-nonai-v" x1="0%" y1="100%" x2="0%" y2="0%">' +
-          '<stop offset="0%" stop-color="#0f766e" />' +
-          '<stop offset="100%" stop-color="#2dd4bf" />' +
-        '</linearGradient>' +
-        '<linearGradient id="' + prefix + '-unk-v" x1="0%" y1="100%" x2="0%" y2="0%">' +
-          '<stop offset="0%" stop-color="#475569" />' +
-          '<stop offset="100%" stop-color="#94a3b8" />' +
-        '</linearGradient>' +
-      '</defs>'
-    );
+  function buildChartDefs() {
+    return '';
   }
 
   /**
@@ -342,10 +315,10 @@
     );
     parts.push(buildChartDefs('rql-dist'));
 
-    // Dot-matrix plot surface
+    // Clean matte plot surface
     parts.push(
       '<rect class="viz-plot-surface" x="' + padLeft + '" y="' + padTop +
-      '" width="' + plotW + '" height="' + plotH + '" rx="6" fill="url(#rql-dist-dots)" />'
+      '" width="' + plotW + '" height="' + plotH + '" rx="4" />'
     );
 
     // Vertical gridlines & X ticks
@@ -552,7 +525,7 @@
 
     parts.push(
       '<rect class="viz-plot-surface" x="' + padLeft + '" y="' + padTop +
-      '" width="' + plotW + '" height="' + plotH + '" rx="6" fill="url(#rql-scat-dots)" />'
+      '" width="' + plotW + '" height="' + plotH + '" rx="4" />'
     );
 
     // Horizontal gridlines & Y ticks
@@ -749,7 +722,7 @@
 
     parts.push(
       '<rect class="viz-plot-surface" x="' + padLeft + '" y="' + padTop +
-      '" width="' + plotW + '" height="' + plotH + '" rx="6" fill="url(#rql-ts-dots)" />'
+      '" width="' + plotW + '" height="' + plotH + '" rx="4" />'
     );
 
     // Y gridlines & ticks
@@ -981,7 +954,7 @@
 
     parts.push(
       '<rect class="viz-plot-surface" x="' + padLeft + '" y="' + padTop +
-      '" width="' + plotW + '" height="' + plotH + '" rx="6" fill="url(#rql-day-dots)" />'
+      '" width="' + plotW + '" height="' + plotH + '" rx="4" />'
     );
 
     for (var t = 0; t < axis.ticks.length; t++) {
@@ -1028,9 +1001,9 @@
 
       var yCursor = padTop + plotH;
       var segs = [
-        { count: d.ai, fill: 'url(#rql-day-ai-v)', cls: 'viz-bar-ai' },
-        { count: d.nonAi, fill: 'url(#rql-day-nonai-v)', cls: 'viz-bar-nonai' },
-        { count: d.unknown, fill: 'url(#rql-day-unk-v)', cls: 'viz-bar-unknown' }
+        { count: d.ai, fill: '#7580eb', cls: 'viz-bar-ai' },
+        { count: d.nonAi, fill: '#26bba8', cls: 'viz-bar-nonai' },
+        { count: d.unknown, fill: '#6c7a8e', cls: 'viz-bar-unknown' }
       ];
       for (var s = 0; s < segs.length; s++) {
         if (segs[s].count <= 0) continue;
@@ -1104,8 +1077,8 @@
     var share = conc && conc.topKShare !== null && Number.isFinite(conc.topKShare)
       ? Math.max(0, Math.min(1, conc.topKShare))
       : null;
-    var r = 42;
-    var cx = 58;
+    var r = 44;
+    var cx = 66;
     var cy = 54;
     var arcLen = Math.PI * r; // 180 deg semicircle circumference
     var dashOffset = share !== null ? arcLen * (1 - share) : arcLen;
@@ -1113,17 +1086,17 @@
     var topKLabel = conc ? 'Top-' + conc.topK + ' share' : 'Top-K share';
 
     return (
-      '<svg class="conc-gauge-svg" viewBox="0 0 116 68" role="img" aria-label="' +
+      '<svg class="conc-gauge-svg" viewBox="0 0 132 78" role="img" aria-label="' +
       escapeXml(topKLabel + ': ' + displayVal + ' on 0 to 100 percent scale') + '">' +
         '<path class="gauge-track" d="M ' + (cx - r) + ' ' + cy + ' A ' + r + ' ' + r + ' 0 0 1 ' + (cx + r) + ' ' + cy + '" />' +
         (share !== null
           ? '<path class="gauge-fill" d="M ' + (cx - r) + ' ' + cy + ' A ' + r + ' ' + r + ' 0 0 1 ' + (cx + r) + ' ' + cy +
             '" stroke-dasharray="' + arcLen.toFixed(2) + '" stroke-dashoffset="' + dashOffset.toFixed(2) + '" />'
           : '') +
-        '<text class="gauge-val" x="' + cx + '" y="' + (cy - 7) + '" text-anchor="middle">' + escapeXml(displayVal) + '</text>' +
-        '<text class="gauge-lbl" x="' + cx + '" y="' + (cy + 8) + '" text-anchor="middle">' + escapeXml(topKLabel) + '</text>' +
-        '<text class="gauge-tick" x="' + (cx - r) + '" y="' + (cy + 12) + '" text-anchor="middle">0%</text>' +
-        '<text class="gauge-tick" x="' + (cx + r) + '" y="' + (cy + 12) + '" text-anchor="middle">100%</text>' +
+        '<text class="gauge-val" x="' + cx + '" y="' + (cy - 6) + '" text-anchor="middle">' + escapeXml(displayVal) + '</text>' +
+        '<text class="gauge-lbl" x="' + cx + '" y="' + (cy + 9) + '" text-anchor="middle">' + escapeXml(topKLabel) + '</text>' +
+        '<text class="gauge-tick" x="' + (cx - r) + '" y="' + (cy + 20) + '" text-anchor="middle">0%</text>' +
+        '<text class="gauge-tick" x="' + (cx + r) + '" y="' + (cy + 20) + '" text-anchor="middle">100%</text>' +
       '</svg>'
     );
   }
@@ -1227,9 +1200,9 @@
 
       var xCursor = padLeft;
       var segs = [
-        { count: item.aiCount, fill: 'url(#rql-rev-ai-h)', cls: 'viz-bar-ai' },
-        { count: item.nonAiCount, fill: 'url(#rql-rev-nonai-h)', cls: 'viz-bar-nonai' },
-        { count: item.unknownAiCount, fill: '#64748b', cls: 'viz-bar-unknown' }
+        { count: item.aiCount, fill: '#7580eb', cls: 'viz-bar-ai' },
+        { count: item.nonAiCount, fill: '#26bba8', cls: 'viz-bar-nonai' },
+        { count: item.unknownAiCount, fill: '#6c7a8e', cls: 'viz-bar-unknown' }
       ];
       for (var s = 0; s < segs.length; s++) {
         if (segs[s].count <= 0) continue;
@@ -1324,7 +1297,7 @@
 
     parts.push(
       '<rect class="viz-plot-surface" x="' + padLeft + '" y="' + padTop +
-      '" width="' + plotW + '" height="' + plotH + '" rx="6" fill="url(#rql-bk-dots)" />'
+      '" width="' + plotW + '" height="' + plotH + '" rx="4" />'
     );
 
     for (var t = 0; t < axis.ticks.length; t++) {
@@ -1349,9 +1322,9 @@
       var x = cx - barW / 2;
       var yCursor = padTop + plotH;
       var segs = [
-        { count: bk.ai, fill: 'url(#rql-bk-ai-v)', cls: 'viz-bar-ai' },
-        { count: bk.nonAi, fill: 'url(#rql-bk-nonai-v)', cls: 'viz-bar-nonai' },
-        { count: bk.unknown, fill: 'url(#rql-bk-unk-v)', cls: 'viz-bar-unknown' }
+        { count: bk.ai, fill: '#7580eb', cls: 'viz-bar-ai' },
+        { count: bk.nonAi, fill: '#26bba8', cls: 'viz-bar-nonai' },
+        { count: bk.unknown, fill: '#6c7a8e', cls: 'viz-bar-unknown' }
       ];
       var tip =
         bk.label + ': ' + bk.count + ' pending (' + bk.ai + ' AI, ' + bk.nonAi + ' Non-AI' +
