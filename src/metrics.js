@@ -21,6 +21,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  var HORIZON_24H_MS = 24 * 60 * 60 * 1000;
+
   function sortNumericAscending(values) {
     return values.slice().sort(function (a, b) {
       return a - b;
@@ -255,7 +257,292 @@
     };
   }
 
-  function summarizeGroup(records, topK) {
+  /**
+   * Fixed-horizon first-review metric: "Still waiting at 24 hours".
+   * Evaluated at an explicit UTC observation cutoff (as-of timestamp in epoch ms).
+   *
+   * Eligibility rules:
+   * - Requires cutoffMs (if null/NaN -> awaitingCutoff: true, rate: null).
+   * - Excludes missing created_at (missingCreatedAtCount).
+   * - Excludes flagged invalid timestamp order first_review_at < created_at (invalidTimestampOrderCount).
+   * - Excludes changes created strictly after cutoff (createdAfterCutoffCount).
+   * - Excludes changes with < 24 elapsed hours before cutoff (insufficientFollowUpCount).
+   * - If an eligible change has first_review_at > cutoffMs, that review was not yet
+   *   observed as of the cutoff: it is treated as unreviewed at cutoff (still waiting
+   *   at 24h since created_at + 24h <= cutoffMs < first_review_at) and counted in
+   *   reviewAfterCutoffCount so the UI surfaces a clear warning.
+   *
+   * Numerator:
+   * - Eligible changes with no first review by created_at + 24h:
+   *   firstReviewAtMs === null OR firstReviewAtMs > cutoffMs OR (firstReviewAtMs - createdAtMs) > 24h.
+   * - Exactly 24h ((firstReviewAtMs - createdAtMs) === 24h) counts as reviewed by the deadline.
+   */
+  function summarizeStillWaitingAt24h(records, cutoffMs) {
+    var hasCutoff = typeof cutoffMs === 'number' && Number.isFinite(cutoffMs);
+    if (!hasCutoff) {
+      return {
+        horizonHours: 24,
+        cutoffMs: null,
+        awaitingCutoff: true,
+        rate: null,
+        waitingCount: 0,
+        reviewedBy24hCount: 0,
+        eligibleCount: 0,
+        excludedCount: records.length,
+        missingCreatedAtCount: 0,
+        invalidTimestampOrderCount: 0,
+        createdAfterCutoffCount: 0,
+        insufficientFollowUpCount: 0,
+        reviewAfterCutoffCount: 0
+      };
+    }
+
+    var eligibleCount = 0;
+    var waitingCount = 0;
+    var reviewedBy24hCount = 0;
+    var missingCreatedAtCount = 0;
+    var invalidTimestampOrderCount = 0;
+    var createdAfterCutoffCount = 0;
+    var insufficientFollowUpCount = 0;
+    var reviewAfterCutoffCount = 0;
+
+    for (var i = 0; i < records.length; i++) {
+      var r = records[i];
+      if (r.timestampOrderInvalid) {
+        invalidTimestampOrderCount++;
+        continue;
+      }
+      if (r.createdAtMs === null || !Number.isFinite(r.createdAtMs)) {
+        missingCreatedAtCount++;
+        continue;
+      }
+      if (r.createdAtMs > cutoffMs) {
+        createdAfterCutoffCount++;
+        continue;
+      }
+      var elapsedAtCutoff = cutoffMs - r.createdAtMs;
+      if (elapsedAtCutoff < HORIZON_24H_MS) {
+        insufficientFollowUpCount++;
+        continue;
+      }
+
+      eligibleCount++;
+      if (r.firstReviewAtMs === null || !Number.isFinite(r.firstReviewAtMs)) {
+        waitingCount++;
+      } else if (r.firstReviewAtMs > cutoffMs) {
+        // After-cutoff review is treated as not yet observed at cutoff (and flagged)
+        reviewAfterCutoffCount++;
+        waitingCount++;
+      } else if ((r.firstReviewAtMs - r.createdAtMs) > HORIZON_24H_MS) {
+        waitingCount++;
+      } else {
+        // <= 24h (including exactly 24h) counts as reviewed by the 24h deadline
+        reviewedBy24hCount++;
+      }
+    }
+
+    var excludedCount = records.length - eligibleCount;
+    return {
+      horizonHours: 24,
+      cutoffMs: cutoffMs,
+      awaitingCutoff: false,
+      rate: eligibleCount > 0 ? waitingCount / eligibleCount : null,
+      waitingCount: waitingCount,
+      reviewedBy24hCount: reviewedBy24hCount,
+      eligibleCount: eligibleCount,
+      excludedCount: excludedCount,
+      missingCreatedAtCount: missingCreatedAtCount,
+      invalidTimestampOrderCount: invalidTimestampOrderCount,
+      createdAfterCutoffCount: createdAfterCutoffCount,
+      insufficientFollowUpCount: insufficientFollowUpCount,
+      reviewAfterCutoffCount: reviewAfterCutoffCount
+    };
+  }
+
+  /**
+   * Pending backlog as of the UTC observation cutoff (distinct from the 24h fixed-horizon metric
+   * and distinct from completed-review wait medians).
+   *
+   * A change is pending as of cutoffMs if:
+   * - valid created_at <= cutoffMs and !timestampOrderInvalid, AND
+   * - first_review_at is missing OR first_review_at > cutoffMs (not yet observed at cutoff).
+   * Age = (cutoffMs - createdAtMs) in minutes.
+   */
+  function summarizePendingBacklog(records, cutoffMs) {
+    var hasCutoff = typeof cutoffMs === 'number' && Number.isFinite(cutoffMs);
+    var buckets = [
+      { key: 'lt6h', label: '< 6h', minHours: 0, maxHours: 6, count: 0, ai: 0, nonAi: 0, unknown: 0 },
+      { key: '6to24h', label: '6–24h', minHours: 6, maxHours: 24, count: 0, ai: 0, nonAi: 0, unknown: 0 },
+      { key: '24to72h', label: '24–72h', minHours: 24, maxHours: 72, count: 0, ai: 0, nonAi: 0, unknown: 0 },
+      { key: 'gte72h', label: '≥ 72h', minHours: 72, maxHours: Infinity, count: 0, ai: 0, nonAi: 0, unknown: 0 }
+    ];
+
+    if (!hasCutoff) {
+      return {
+        cutoffMs: null,
+        awaitingCutoff: true,
+        pendingCount: 0,
+        aiPendingCount: 0,
+        nonAiPendingCount: 0,
+        unknownAiPendingCount: 0,
+        medianAgeMinutes: null,
+        q1AgeMinutes: null,
+        q3AgeMinutes: null,
+        maxAgeMinutes: null,
+        missingCreatedAtCount: 0,
+        invalidTimestampOrderCount: 0,
+        createdAfterCutoffCount: 0,
+        reviewAfterCutoffCount: 0,
+        buckets: buckets,
+        items: []
+      };
+    }
+
+    var agesMinutes = [];
+    var items = [];
+    var aiPendingCount = 0;
+    var nonAiPendingCount = 0;
+    var unknownAiPendingCount = 0;
+    var missingCreatedAtCount = 0;
+    var invalidTimestampOrderCount = 0;
+    var createdAfterCutoffCount = 0;
+    var reviewAfterCutoffCount = 0;
+
+    for (var i = 0; i < records.length; i++) {
+      var r = records[i];
+      if (r.timestampOrderInvalid) {
+        invalidTimestampOrderCount++;
+        continue;
+      }
+      if (r.createdAtMs === null || !Number.isFinite(r.createdAtMs)) {
+        missingCreatedAtCount++;
+        continue;
+      }
+      if (r.createdAtMs > cutoffMs) {
+        createdAfterCutoffCount++;
+        continue;
+      }
+
+      var isUnreviewed = r.firstReviewAtMs === null || !Number.isFinite(r.firstReviewAtMs);
+      var isAfterCutoffReview = !isUnreviewed && r.firstReviewAtMs > cutoffMs;
+      if (!isUnreviewed && !isAfterCutoffReview) {
+        continue;
+      }
+
+      if (isAfterCutoffReview) {
+        reviewAfterCutoffCount++;
+      }
+
+      var ageMinutes = (cutoffMs - r.createdAtMs) / 60000;
+      var ageHours = ageMinutes / 60;
+      agesMinutes.push(ageMinutes);
+
+      var gKey = r.aiAssisted === true ? 'ai' : (r.aiAssisted === false ? 'nonAi' : 'unknown');
+      if (gKey === 'ai') aiPendingCount++;
+      else if (gKey === 'nonAi') nonAiPendingCount++;
+      else unknownAiPendingCount++;
+
+      var bucketIdx = ageHours < 6 ? 0 : (ageHours < 24 ? 1 : (ageHours < 72 ? 2 : 3));
+      buckets[bucketIdx].count++;
+      buckets[bucketIdx][gKey]++;
+
+      items.push({
+        changeId: r.changeId,
+        aiAssisted: r.aiAssisted,
+        ageMinutes: ageMinutes,
+        ageHours: ageHours,
+        reviewAfterCutoff: isAfterCutoffReview
+      });
+    }
+
+    items.sort(function (a, b) { return b.ageMinutes - a.ageMinutes; });
+    var stats = summarizeNumeric(agesMinutes, agesMinutes.length);
+
+    return {
+      cutoffMs: cutoffMs,
+      awaitingCutoff: false,
+      pendingCount: items.length,
+      aiPendingCount: aiPendingCount,
+      nonAiPendingCount: nonAiPendingCount,
+      unknownAiPendingCount: unknownAiPendingCount,
+      medianAgeMinutes: stats.median,
+      q1AgeMinutes: stats.q1,
+      q3AgeMinutes: stats.q3,
+      maxAgeMinutes: stats.max,
+      missingCreatedAtCount: missingCreatedAtCount,
+      invalidTimestampOrderCount: invalidTimestampOrderCount,
+      createdAfterCutoffCount: createdAfterCutoffCount,
+      reviewAfterCutoffCount: reviewAfterCutoffCount,
+      buckets: buckets,
+      items: items
+    };
+  }
+
+  /**
+   * Filter records to the intake cohort only (UTC creation date range, search by change_id,
+   * and flagged-row visibility) — intentionally IGNORING reviewStatus and reviewerFilter so
+   * fixed-horizon 24h and pending-backlog metrics are never distorted by removing unreviewed items.
+   */
+  function filterIntakeCohort(records, filters) {
+    var f = filters || {};
+    var fromMs = f.createdFrom ? Date.parse(f.createdFrom + 'T00:00:00Z') : null;
+    var toMs = f.createdTo ? Date.parse(f.createdTo + 'T23:59:59.999Z') : null;
+    var search = f.search ? String(f.search).trim().toLowerCase() : '';
+    var hideFlagged = Boolean(f.hideFlagged);
+    var onlyFlagged = Boolean(f.onlyFlagged);
+
+    return records.filter(function (r) {
+      if (hideFlagged && r.timestampOrderInvalid) return false;
+      if (onlyFlagged && !r.timestampOrderInvalid) return false;
+
+      if (fromMs !== null && Number.isFinite(fromMs)) {
+        if (r.createdAtMs === null || r.createdAtMs < fromMs) return false;
+      }
+      if (toMs !== null && Number.isFinite(toMs)) {
+        if (r.createdAtMs === null || r.createdAtMs > toMs) return false;
+      }
+
+      if (search) {
+        var idMatch = r.changeId.toLowerCase().indexOf(search) !== -1;
+        var revMatch = r.reviewerId ? r.reviewerId.toLowerCase().indexOf(search) !== -1 : false;
+        if (!idMatch && !revMatch) return false;
+      }
+
+      return true;
+    });
+  }
+
+  /**
+   * Compute full fixed-horizon 24h & pending-backlog summary over an intake cohort.
+   */
+  function computeHorizonSummary(cohortRecords, cutoffMs) {
+    var aiRecords = [];
+    var nonAiRecords = [];
+    var unknownAiRecords = [];
+    for (var i = 0; i < cohortRecords.length; i++) {
+      var r = cohortRecords[i];
+      if (r.aiAssisted === true) aiRecords.push(r);
+      else if (r.aiAssisted === false) nonAiRecords.push(r);
+      else unknownAiRecords.push(r);
+    }
+
+    return {
+      totalCohortRows: cohortRecords.length,
+      counts: {
+        ai: aiRecords.length,
+        nonAi: nonAiRecords.length,
+        unknownAi: unknownAiRecords.length
+      },
+      stillWaiting24h: {
+        ai: summarizeStillWaitingAt24h(aiRecords, cutoffMs),
+        nonAi: summarizeStillWaitingAt24h(nonAiRecords, cutoffMs),
+        overall: summarizeStillWaitingAt24h(cohortRecords, cutoffMs)
+      },
+      pendingBacklog: summarizePendingBacklog(cohortRecords, cutoffMs)
+    };
+  }
+
+  function summarizeGroup(records, topK, cutoffMs) {
     var authorEfforts = records.map(function (r) {
       return r.authorEffortMinutes;
     });
@@ -266,6 +553,7 @@
     return {
       totalRows: records.length,
       wait: summarizeWait(records),
+      stillWaiting24h: summarizeStillWaitingAt24h(records, cutoffMs),
       authorEffort: summarizeNumeric(authorEfforts, records.length),
       reviewEffort: summarizeNumeric(reviewEfforts, records.length),
       acceptance: summarizeRate(records, 'acceptedByDeadline'),
@@ -329,6 +617,9 @@
    */
   function computeScorecard(records, options) {
     var topK = options && options.topK ? options.topK : 2;
+    var cutoffMs = options && typeof options.cutoffMs === 'number' && Number.isFinite(options.cutoffMs)
+      ? options.cutoffMs
+      : null;
     var aiRecords = [];
     var nonAiRecords = [];
     var unknownAiRecords = [];
@@ -350,26 +641,33 @@
 
     return {
       totalRows: records.length,
+      cutoffMs: cutoffMs,
       counts: {
         ai: aiRecords.length,
         nonAi: nonAiRecords.length,
         unknownAi: unknownAiRecords.length,
         flaggedTimestamps: flaggedRecords.length
       },
-      ai: summarizeGroup(aiRecords, topK),
-      nonAi: summarizeGroup(nonAiRecords, topK),
-      overall: summarizeGroup(records, topK),
+      ai: summarizeGroup(aiRecords, topK, cutoffMs),
+      nonAi: summarizeGroup(nonAiRecords, topK, cutoffMs),
+      overall: summarizeGroup(records, topK, cutoffMs),
+      pendingBacklog: summarizePendingBacklog(records, cutoffMs),
       flaggedRecords: flaggedRecords
     };
   }
 
   return {
+    HORIZON_24H_MS: HORIZON_24H_MS,
     median: median,
     quantile: quantile,
     summarizeWait: summarizeWait,
+    summarizeStillWaitingAt24h: summarizeStillWaitingAt24h,
+    summarizePendingBacklog: summarizePendingBacklog,
     summarizeReviewerConcentration: summarizeReviewerConcentration,
     summarizeGroup: summarizeGroup,
     filterRecords: filterRecords,
+    filterIntakeCohort: filterIntakeCohort,
+    computeHorizonSummary: computeHorizonSummary,
     computeScorecard: computeScorecard
   };
 });

@@ -17,22 +17,26 @@
     return;
   }
 
-  var INITIAL_TABLE_ROWS = 10;
-
   var state = {
     isSynthetic: true,
     datasetLabel: SampleData.SYNTHETIC_METADATA.name,
     allRecords: [],
     filteredRecords: [],
+    cohortRecords: [],
     warnings: [],
     extraColumns: [],
     topK: 2,
     activeChartTab: 'wait', // 'wait' | 'authorEffort' | 'reviewEffort' | 'scatter'
     timelineMode: 'waitSeries', // 'waitSeries' | 'dailyIntake'
     selectedChangeId: null,
-    showAllRows: false,
+    page: 1,
+    pageSize: 10,
     sortField: 'createdAtMs',
     sortDir: 'asc',
+    cutoffMs: Date.parse(SampleData.SYNTHETIC_METADATA.observationCutoffIso),
+    cutoffConfirmed: true,
+    activeFileReader: null,
+    uploadToken: 0,
     filters: {
       search: '',
       createdFrom: '',
@@ -95,10 +99,23 @@
     resetFiltersBtn: document.getElementById('reset-filters-btn'),
     emptyResetFiltersBtn: document.getElementById('empty-reset-filters-btn'),
 
+    cutoffBar: document.getElementById('cutoff-bar'),
+    cutoffStatusBadge: document.getElementById('cutoff-status-badge'),
+    cutoffInput: document.getElementById('cutoff-datetime-input'),
+    cutoffApplyBtn: document.getElementById('cutoff-apply-btn'),
+    cutoffNowBtn: document.getElementById('cutoff-now-btn'),
+    cutoffWarning: document.getElementById('cutoff-warning'),
+
     emptyState: document.getElementById('empty-state'),
     scorecardContent: document.getElementById('scorecard-content'),
+    cohortFilterNotice: document.getElementById('cohort-filter-notice'),
     unknownAiCallout: document.getElementById('unknown-ai-callout'),
     scorecardGrid: document.getElementById('scorecard-grid'),
+
+    backlogCohortTag: document.getElementById('backlog-cohort-tag'),
+    backlogStats: document.getElementById('backlog-stats'),
+    backlogAgeChart: document.getElementById('backlog-age-chart'),
+    backlogFooter: document.getElementById('backlog-footer'),
 
     distributionChart: document.getElementById('distribution-chart'),
     selectionInspector: document.getElementById('selection-inspector'),
@@ -113,7 +130,10 @@
     timelineFooter: document.getElementById('timeline-footer'),
 
     tableShowingLabel: document.getElementById('table-showing-label'),
-    toggleAllRowsBtn: document.getElementById('toggle-all-rows-btn'),
+    pageSizeSelect: document.getElementById('page-size-select'),
+    tablePrevBtn: document.getElementById('table-prev-btn'),
+    tableNextBtn: document.getElementById('table-next-btn'),
+    tablePageIndicator: document.getElementById('table-page-indicator'),
     changesTbody: document.getElementById('changes-tbody')
   };
 
@@ -153,6 +173,45 @@
     return new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + 'Z';
   }
 
+  function formatUtcForDatetimeLocal(ms) {
+    if (ms === null || !Number.isFinite(ms)) return '';
+    return new Date(ms).toISOString().slice(0, 16);
+  }
+
+  function parseDatetimeLocalAsUtc(val) {
+    if (!val || typeof val !== 'string') return null;
+    var trimmed = val.trim();
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(trimmed)) return null;
+    var iso = trimmed.length === 16 ? trimmed + ':00Z' : trimmed + 'Z';
+    var ms = Date.parse(iso);
+    return Number.isFinite(ms) ? ms : null;
+  }
+
+  function debounce(fn, waitMs) {
+    var timer = null;
+    return function () {
+      var ctx = this;
+      var args = arguments;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(function () {
+        timer = null;
+        fn.apply(ctx, args);
+      }, waitMs);
+    };
+  }
+
+  function cancelPendingFileRead() {
+    state.uploadToken++;
+    if (state.activeFileReader) {
+      try {
+        state.activeFileReader.abort();
+      } catch (e) {
+        // Ignore abort errors on already-completed readers
+      }
+      state.activeFileReader = null;
+    }
+  }
+
   function setDrawerOpen(panelEl, toggleBtnEl, isOpen) {
     if (!panelEl) return;
     panelEl.classList.toggle('hidden', !isOpen);
@@ -188,7 +247,19 @@
     state.warnings = result.warnings;
     state.extraColumns = result.extraColumns;
     state.selectedChangeId = null;
-    state.showAllRows = false;
+    state.page = 1;
+
+    if (state.isSynthetic) {
+      state.cutoffMs = Date.parse(SampleData.SYNTHETIC_METADATA.observationCutoffIso);
+      state.cutoffConfirmed = true;
+      el.cutoffInput.value = formatUtcForDatetimeLocal(state.cutoffMs);
+    } else {
+      // For uploaded CSVs, require the user to explicitly enter/confirm the real export UTC cutoff
+      // rather than silently inferring it from the last review timestamp.
+      state.cutoffMs = null;
+      state.cutoffConfirmed = false;
+      el.cutoffInput.value = '';
+    }
 
     populateReviewerFilter(result.records);
     resetFiltersState();
@@ -403,17 +474,72 @@
     }
   }
 
+  function renderCutoffBar(horizon) {
+    var activeCutoffMs = state.cutoffConfirmed ? state.cutoffMs : null;
+    var needsConfirm = !state.cutoffConfirmed || activeCutoffMs === null;
+
+    el.cutoffBar.classList.toggle('needs-confirm', needsConfirm);
+    if (needsConfirm) {
+      el.cutoffStatusBadge.textContent = 'Confirm Export UTC Cutoff';
+      el.cutoffStatusBadge.className = 'badge badge-warn';
+    } else if (state.isSynthetic && activeCutoffMs === Date.parse(SampleData.SYNTHETIC_METADATA.observationCutoffIso)) {
+      el.cutoffStatusBadge.textContent = 'Fixed Synthetic Cutoff · ' + formatIsoShort(activeCutoffMs);
+      el.cutoffStatusBadge.className = 'badge badge-synthetic';
+    } else {
+      el.cutoffStatusBadge.textContent = 'Confirmed UTC · ' + formatIsoShort(activeCutoffMs);
+      el.cutoffStatusBadge.className = 'badge badge-uploaded';
+    }
+
+    var warnMsgs = [];
+    if (needsConfirm) {
+      warnMsgs.push(
+        'Enter the real UTC timestamp when this CSV was exported and click "Confirm UTC Cutoff" to compute ' +
+        '"Still waiting at 24 hours" and Pending Backlog without inferring a cutoff from the last review.'
+      );
+    } else if (horizon && horizon.stillWaiting24h && horizon.stillWaiting24h.overall) {
+      var ov = horizon.stillWaiting24h.overall;
+      var bk = horizon.pendingBacklog;
+      if (ov.createdAfterCutoffCount > 0) {
+        warnMsgs.push(
+          ov.createdAfterCutoffCount + ' change' + (ov.createdAfterCutoffCount === 1 ? '' : 's') +
+          ' created after the UTC cutoff were excluded from the 24h denominator and pending backlog.'
+        );
+      }
+      var afterRevCount = Math.max(ov.reviewAfterCutoffCount || 0, (bk && bk.reviewAfterCutoffCount) || 0);
+      if (afterRevCount > 0) {
+        warnMsgs.push(
+          afterRevCount + ' review' + (afterRevCount === 1 ? '' : 's') +
+          ' occurred after the selected UTC cutoff and are treated as not yet observed at cutoff.'
+        );
+      }
+    }
+
+    if (warnMsgs.length > 0) {
+      el.cutoffWarning.textContent = warnMsgs.join(' ');
+      el.cutoffWarning.classList.remove('hidden');
+    } else {
+      el.cutoffWarning.textContent = '';
+      el.cutoffWarning.classList.add('hidden');
+    }
+  }
+
   function renderAll() {
     syncFilterControlsFromState();
     var filtered = Metrics.filterRecords(state.allRecords, state.filters);
+    var cohort = Metrics.filterIntakeCohort(state.allRecords, state.filters);
     state.filteredRecords = filtered;
+    state.cohortRecords = cohort;
 
     if (state.selectedChangeId) {
       var stillPresent = filtered.some(function (r) { return r.changeId === state.selectedChangeId; });
       if (!stillPresent) state.selectedChangeId = null;
     }
 
-    var scorecard = Metrics.computeScorecard(filtered, { topK: state.topK });
+    var activeCutoffMs = state.cutoffConfirmed ? state.cutoffMs : null;
+    var scorecard = Metrics.computeScorecard(filtered, { topK: state.topK, cutoffMs: activeCutoffMs });
+    var horizon = Metrics.computeHorizonSummary(cohort, activeCutoffMs);
+
+    renderCutoffBar(horizon);
 
     el.countAi.textContent = String(scorecard.counts.ai);
     el.countNonAi.textContent = String(scorecard.counts.nonAi);
@@ -431,16 +557,28 @@
     el.emptyState.classList.add('hidden');
     el.scorecardContent.classList.remove('hidden');
 
+    var hasIncompatibleFilter =
+      state.filters.reviewStatus !== 'all' || state.filters.reviewerFilter.mode !== 'all';
+    if (hasIncompatibleFilter) {
+      el.cohortFilterNotice.textContent =
+        '24h metric & Pending Backlog use the intake cohort (n=' + cohort.length +
+        '), ignoring review-status/reviewer filters to avoid hiding unreviewed items.';
+      el.cohortFilterNotice.classList.remove('hidden');
+    } else {
+      el.cohortFilterNotice.classList.add('hidden');
+    }
+
     if (scorecard.counts.unknownAi > 0) {
       el.unknownAiCallout.textContent =
         scorecard.counts.unknownAi + ' unknown-AI change' + (scorecard.counts.unknownAi === 1 ? '' : 's') +
-        ' shown in charts & table, excluded from AI vs. Non-AI split.';
+        ' included in Overall 24h & charts, excluded from AI vs. Non-AI split.';
       el.unknownAiCallout.classList.remove('hidden');
     } else {
       el.unknownAiCallout.classList.add('hidden');
     }
 
-    renderScorecardGrid(scorecard);
+    renderScorecardGrid(scorecard, horizon, hasIncompatibleFilter);
+    renderBacklogSection(horizon.pendingBacklog, cohort.length, hasIncompatibleFilter);
     renderDistributionExplorer(filtered);
     renderInspector(findRecordById(state.selectedChangeId), Boolean(state.selectedChangeId));
     renderConcentrationSection(scorecard.overall.concentration);
@@ -526,7 +664,155 @@
     );
   }
 
-  function renderScorecardGrid(sc) {
+  function buildStillWaiting24hTile(horizon, hasIncompatibleFilter) {
+    var sw = horizon.stillWaiting24h;
+    var ov = sw.overall;
+    var ai = sw.ai;
+    var nonAi = sw.nonAi;
+
+    var tooltipText =
+      'Fixed-horizon rate among intake-cohort changes created at least 24 elapsed hours before the confirmed UTC cutoff. ' +
+      'Counts changes still unreviewed at 24h (missing review, review > 24h after creation, or review after cutoff). ' +
+      'Exactly 24h counts as reviewed by the deadline. Reduces right-censoring bias compared with completed-review medians.';
+
+    var headerHtml =
+      '<div class="kpi-tile-top">' +
+        '<div class="kpi-tile-title-wrap">' +
+          '<h3 class="kpi-tile-title">Still Waiting at 24 Hours</h3>' +
+          '<button type="button" class="info-tip" title="' + escapeHtml(tooltipText) + '" aria-label="Explain Still Waiting at 24 Hours metric">?</button>' +
+          '<span class="badge ' + (hasIncompatibleFilter ? 'badge-warn' : 'badge-unknown') + '">' +
+            (hasIncompatibleFilter ? 'Intake cohort (ignores status/reviewer filter)' : 'Fixed 24h horizon · Intake cohort') +
+          '</span>' +
+        '</div>' +
+        '<span class="kpi-tile-badge">0–100% · ' +
+          (ov.awaitingCutoff ? 'Awaiting UTC cutoff' : ('As of ' + escapeHtml(formatIsoShort(ov.cutoffMs)))) +
+        '</span>' +
+      '</div>';
+
+    if (ov.awaitingCutoff) {
+      return (
+        '<article class="kpi-tile kpi-tile-featured" aria-label="Still Waiting at 24 Hours">' +
+          headerHtml +
+          '<div class="kpi-awaiting-box">' +
+            'Confirm the real UTC export cutoff timestamp in the bar above to compute 24-hour fixed-horizon rates. ' +
+            'Review Queue Lens does not guess the cutoff from the last observed review.' +
+          '</div>' +
+        '</article>'
+      );
+    }
+
+    function renderGroupCol(label, groupClass, barClass, stat) {
+      var pctW = stat.rate !== null ? Math.min(100, stat.rate * 100) : 0;
+      var displayVal = stat.eligibleCount > 0 ? formatPercent(stat.rate) : 'No data';
+      var ratioStr = stat.eligibleCount > 0
+        ? (stat.waitingCount + ' / ' + stat.eligibleCount + ' still waiting')
+        : '0 eligible (≥24h follow-up)';
+      return (
+        '<div class="kpi-metric-col">' +
+          '<span class="kpi-group-tag ' + groupClass + '">' + escapeHtml(label) + '</span>' +
+          '<div class="kpi-hero-num">' + escapeHtml(displayVal) + '</div>' +
+          '<div class="kpi-sub-stat">' + escapeHtml(ratioStr) + '</div>' +
+          '<div class="kpi-bar-track" aria-hidden="true">' +
+            '<div class="kpi-bar-fill ' + barClass + '" style="width:' + pctW.toFixed(1) + '%"></div>' +
+          '</div>' +
+          '<div class="kpi-denom-line">elig=' + stat.eligibleCount + ' · excl=' + stat.excludedCount + '</div>' +
+        '</div>'
+      );
+    }
+
+    var exclReasons = [];
+    if (ov.insufficientFollowUpCount > 0) exclReasons.push(ov.insufficientFollowUpCount + ' recent (<24h follow-up)');
+    if (ov.missingCreatedAtCount > 0) exclReasons.push(ov.missingCreatedAtCount + ' missing created_at');
+    if (ov.invalidTimestampOrderCount > 0) exclReasons.push(ov.invalidTimestampOrderCount + ' invalid order');
+    if (ov.createdAfterCutoffCount > 0) exclReasons.push(ov.createdAfterCutoffCount + ' created after cutoff');
+    var exclText = 'Excluded overall: ' + ov.excludedCount +
+      (exclReasons.length > 0 ? ' (' + exclReasons.join(', ') + ')' : ' (none)');
+    var afterNote = ov.reviewAfterCutoffCount > 0
+      ? ' · ' + ov.reviewAfterCutoffCount + ' after-cutoff review(s) treated as not yet observed'
+      : '';
+    var unkNote = horizon.counts.unknownAi > 0
+      ? ' · ' + horizon.counts.unknownAi + ' unknown-AI included in Overall only'
+      : '';
+
+    return (
+      '<article class="kpi-tile kpi-tile-featured" aria-label="Still Waiting at 24 Hours">' +
+        headerHtml +
+        '<div class="kpi-trio">' +
+          renderGroupCol('AI-Assisted', 'kpi-group-ai', 'kpi-bar-ai', ai) +
+          renderGroupCol('Non-AI', 'kpi-group-nonai', 'kpi-bar-nonai', nonAi) +
+          renderGroupCol('Overall Cohort', 'kpi-group-overall', 'kpi-bar-overall', ov) +
+        '</div>' +
+        '<div class="kpi-excl-summary">' +
+          '<span>' + escapeHtml(exclText + afterNote + unkNote) + '</span>' +
+          '<span>Exactly 24h counts as reviewed by deadline</span>' +
+        '</div>' +
+      '</article>'
+    );
+  }
+
+  function renderBacklogSection(backlog, cohortTotal, hasIncompatibleFilter) {
+    el.backlogCohortTag.textContent = hasIncompatibleFilter
+      ? 'Intake cohort (n=' + cohortTotal + '; ignores status/reviewer filter)'
+      : 'Intake cohort (n=' + cohortTotal + ')';
+    el.backlogCohortTag.classList.toggle('callout-warn', hasIncompatibleFilter);
+
+    if (backlog.awaitingCutoff) {
+      el.backlogStats.innerHTML =
+        '<div class="conc-stat" style="grid-column:1/-1;">' +
+          '<div class="conc-stat-label">Pending Backlog</div>' +
+          '<div class="conc-stat-value">Awaiting cutoff</div>' +
+          '<div class="conc-stat-meta">Confirm the UTC observation cutoff above to measure open queue size and age distribution.</div>' +
+        '</div>';
+      el.backlogAgeChart.innerHTML =
+        '<div class="empty-inline">Confirm a UTC observation cutoff timestamp above to render pending backlog age buckets.</div>';
+      el.backlogFooter.textContent = '';
+      return;
+    }
+
+    var medAge = backlog.pendingCount > 0 ? formatWaitHours(backlog.medianAgeMinutes) : '—';
+    var maxAge = backlog.pendingCount > 0 ? formatWaitHours(backlog.maxAgeMinutes) : '—';
+    var splitText = backlog.aiPendingCount + ' AI · ' + backlog.nonAiPendingCount + ' Non-AI' +
+      (backlog.unknownAiPendingCount > 0 ? ' · ' + backlog.unknownAiPendingCount + ' Unk' : '');
+
+    el.backlogStats.innerHTML =
+      '<div class="conc-stat">' +
+        '<div class="conc-stat-label">Pending Open</div>' +
+        '<div class="conc-stat-value">' + backlog.pendingCount + '</div>' +
+        '<div class="conc-stat-meta">' + escapeHtml(splitText) + '</div>' +
+      '</div>' +
+      '<div class="conc-stat">' +
+        '<div class="conc-stat-label">Median Open Age</div>' +
+        '<div class="conc-stat-value">' + escapeHtml(medAge) + '</div>' +
+        '<div class="conc-stat-meta">' + (backlog.pendingCount >= 2 && backlog.q1AgeMinutes !== null
+          ? 'IQR ' + escapeHtml(formatWaitHours(backlog.q1AgeMinutes)) + '–' + escapeHtml(formatWaitHours(backlog.q3AgeMinutes))
+          : 'As of UTC cutoff') + '</div>' +
+      '</div>' +
+      '<div class="conc-stat">' +
+        '<div class="conc-stat-label">Oldest Pending</div>' +
+        '<div class="conc-stat-value">' + escapeHtml(maxAge) + '</div>' +
+        '<div class="conc-stat-meta">' + (backlog.items.length > 0 ? escapeHtml(backlog.items[0].changeId) : 'None open') + '</div>' +
+      '</div>' +
+      '<div class="conc-stat">' +
+        '<div class="conc-stat-label">Excluded from Backlog</div>' +
+        '<div class="conc-stat-value">' + (backlog.missingCreatedAtCount + backlog.invalidTimestampOrderCount + backlog.createdAfterCutoffCount) + '</div>' +
+        '<div class="conc-stat-meta">miss=' + backlog.missingCreatedAtCount + ' · inv=' + backlog.invalidTimestampOrderCount + ' · post=' + backlog.createdAfterCutoffCount + '</div>' +
+      '</div>';
+
+    var rendered = Charts.renderBacklogAgeSvg(backlog);
+    if (rendered.isEmpty) {
+      el.backlogAgeChart.innerHTML = '<div class="empty-inline">' + escapeHtml(rendered.summaryText) + '</div>';
+      el.backlogFooter.textContent = '';
+    } else {
+      el.backlogAgeChart.innerHTML = rendered.svg;
+      el.backlogFooter.textContent =
+        rendered.summaryText +
+        (backlog.reviewAfterCutoffCount > 0
+          ? ' · Includes ' + backlog.reviewAfterCutoffCount + ' review(s) occurring after cutoff (treated as open at cutoff)'
+          : '');
+    }
+  }
+
+  function renderScorecardGrid(sc, horizon, hasIncompatibleFilter) {
     var ai = sc.ai;
     var nonAi = sc.nonAi;
 
@@ -563,6 +849,7 @@
     }
 
     var tiles = [
+      buildStillWaiting24hTile(horizon, hasIncompatibleFilter),
       buildKpiTile({
         title: 'Median First-Review Wait',
         unit: 'Hours',
@@ -915,33 +1202,21 @@
       }
     }
 
-    var limit = state.showAllRows ? sorted.length : Math.min(INITIAL_TABLE_ROWS, sorted.length);
-    var visible = sorted.slice(0, limit);
+    var totalRows = sorted.length;
+    var totalPages = Math.max(1, Math.ceil(totalRows / state.pageSize));
+    if (state.page > totalPages) state.page = totalPages;
+    if (state.page < 1) state.page = 1;
 
-    if (state.selectedChangeId && !state.showAllRows) {
-      var selIdx = -1;
-      for (var s = 0; s < sorted.length; s++) {
-        if (sorted[s].changeId === state.selectedChangeId) {
-          selIdx = s;
-          break;
-        }
-      }
-      if (selIdx >= limit) {
-        visible = sorted.slice(0, selIdx + 1);
-      }
-    }
+    var startIdx = (state.page - 1) * state.pageSize;
+    var endIdx = Math.min(totalRows, startIdx + state.pageSize);
+    var visible = sorted.slice(startIdx, endIdx);
 
     el.tableShowingLabel.textContent =
-      'Showing ' + visible.length + ' of ' + sorted.length + ' row' + (sorted.length === 1 ? '' : 's');
-
-    if (sorted.length > INITIAL_TABLE_ROWS) {
-      el.toggleAllRowsBtn.classList.remove('hidden');
-      el.toggleAllRowsBtn.textContent = state.showAllRows
-        ? 'Show top ' + INITIAL_TABLE_ROWS
-        : 'Show all ' + sorted.length + ' rows';
-    } else {
-      el.toggleAllRowsBtn.classList.add('hidden');
-    }
+      'Showing ' + (totalRows === 0 ? 0 : startIdx + 1) + '–' + endIdx + ' of ' + totalRows +
+      ' row' + (totalRows === 1 ? '' : 's');
+    el.tablePageIndicator.textContent = 'Page ' + state.page + ' of ' + totalPages;
+    el.tablePrevBtn.disabled = state.page <= 1;
+    el.tableNextBtn.disabled = state.page >= totalPages;
 
     var html = visible.map(function (r) {
       var aiBadge;
@@ -1050,6 +1325,15 @@
   function selectChange(changeId) {
     if (!changeId) return;
     state.selectedChangeId = (state.selectedChangeId === changeId) ? null : changeId;
+    if (state.selectedChangeId) {
+      var sorted = sortRecords(state.filteredRecords);
+      for (var i = 0; i < sorted.length; i++) {
+        if (sorted[i].changeId === state.selectedChangeId) {
+          state.page = Math.floor(i / state.pageSize) + 1;
+          break;
+        }
+      }
+    }
     renderDistributionExplorer(state.filteredRecords);
     renderTimelineSection(state.filteredRecords);
     renderInspector(findRecordById(state.selectedChangeId), Boolean(state.selectedChangeId));
@@ -1065,17 +1349,41 @@
       return;
     }
 
+    if (typeof file.size === 'number' && file.size > Parser.MAX_FILE_BYTES) {
+      var mb = (file.size / (1024 * 1024)).toFixed(2);
+      var maxMb = (Parser.MAX_FILE_BYTES / (1024 * 1024)).toFixed(0);
+      renderValidationErrors([
+        'CSV file "' + file.name + '" is ' + mb + ' MiB, exceeding the ' + maxMb +
+        ' MiB client-side limit. Export a smaller time window and try again.'
+      ]);
+      return;
+    }
+
+    // Cancel any in-flight async FileReader and stamp a monotonic token so stale reads cannot overwrite newer uploads or reset
+    cancelPendingFileRead();
+    var myToken = state.uploadToken;
     var reader = new FileReader();
+    state.activeFileReader = reader;
+
     reader.onload = function (evt) {
+      if (myToken !== state.uploadToken) return; // Stale read superseded by a later upload or reset
+      state.activeFileReader = null;
       var text = String(evt.target.result || '');
       loadCsvText(text, {
         isSynthetic: false,
         label: file.name,
-        statusMessage: 'Loaded "' + file.name + '" locally in browser.'
+        statusMessage: 'Loaded "' + file.name + '" locally in browser. Confirm the UTC export cutoff to compute 24h & backlog metrics.'
       });
     };
     reader.onerror = function () {
+      if (myToken !== state.uploadToken) return;
+      state.activeFileReader = null;
       renderValidationErrors(['Could not read the selected file from disk.']);
+    };
+    reader.onabort = function () {
+      if (state.activeFileReader === reader) {
+        state.activeFileReader = null;
+      }
     };
     reader.readAsText(file);
   }
@@ -1194,6 +1502,7 @@
 
     // Reset & Download
     function onResetToSynthetic() {
+      cancelPendingFileRead();
       loadCsvText(SampleData.SYNTHETIC_CSV, {
         isSynthetic: true,
         label: SampleData.SYNTHETIC_METADATA.name,
@@ -1204,6 +1513,33 @@
     el.drawerResetBtn.addEventListener('click', onResetToSynthetic);
     el.downloadSampleBtn.addEventListener('click', downloadSampleCsv);
     el.demoDownloadBtn.addEventListener('click', downloadSampleCsv);
+
+    // Explicit UTC Observation Cutoff controls
+    function applyCutoffFromInput() {
+      var ms = parseDatetimeLocalAsUtc(el.cutoffInput.value);
+      if (ms === null) {
+        el.cutoffWarning.textContent = 'Enter a valid UTC date and time (YYYY-MM-DD HH:MM) before confirming.';
+        el.cutoffWarning.classList.remove('hidden');
+        return;
+      }
+      state.cutoffMs = ms;
+      state.cutoffConfirmed = true;
+      renderAll();
+    }
+    el.cutoffApplyBtn.addEventListener('click', applyCutoffFromInput);
+    el.cutoffInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyCutoffFromInput();
+      }
+    });
+    el.cutoffNowBtn.addEventListener('click', function () {
+      var nowUtc = Date.now();
+      el.cutoffInput.value = formatUtcForDatetimeLocal(nowUtc);
+      state.cutoffMs = parseDatetimeLocalAsUtc(el.cutoffInput.value);
+      state.cutoffConfirmed = true;
+      renderAll();
+    });
 
     // Quick status pills
     var quickPills = document.querySelectorAll('.pill-btn[data-quick-status]');
@@ -1248,22 +1584,29 @@
     el.resetFiltersBtn.addEventListener('click', onResetFilters);
     el.emptyResetFiltersBtn.addEventListener('click', onResetFilters);
 
-    // Advanced filter inputs
+    // Advanced filter inputs (debounced search to prevent UI jank on large datasets)
+    var debouncedSearchRender = debounce(function () {
+      state.page = 1;
+      renderAll();
+    }, 150);
     el.filterSearch.addEventListener('input', function () {
       state.filters.search = el.filterSearch.value;
-      renderAll();
+      debouncedSearchRender();
     });
     el.filterFrom.addEventListener('change', function () {
       state.filters.createdFrom = el.filterFrom.value;
+      state.page = 1;
       renderAll();
     });
     el.filterTo.addEventListener('change', function () {
       state.filters.createdTo = el.filterTo.value;
+      state.page = 1;
       renderAll();
     });
     el.filterStatus.addEventListener('change', function () {
       state.filters.reviewStatus = el.filterStatus.value;
       state.filters.onlyFlagged = false;
+      state.page = 1;
       renderAll();
     });
     el.filterReviewer.addEventListener('change', function () {
@@ -1275,11 +1618,13 @@
       } else {
         state.filters.reviewerFilter = { mode: 'all', value: null };
       }
+      state.page = 1;
       renderAll();
     });
     el.filterHideFlagged.addEventListener('change', function () {
       state.filters.hideFlagged = el.filterHideFlagged.checked;
       if (state.filters.hideFlagged) state.filters.onlyFlagged = false;
+      state.page = 1;
       renderAll();
     });
 
@@ -1386,9 +1731,23 @@
       }
     });
 
-    el.toggleAllRowsBtn.addEventListener('click', function () {
-      state.showAllRows = !state.showAllRows;
+    el.pageSizeSelect.addEventListener('change', function () {
+      state.pageSize = parseInt(el.pageSizeSelect.value, 10) || 10;
+      state.page = 1;
       renderTable(state.filteredRecords);
+    });
+    el.tablePrevBtn.addEventListener('click', function () {
+      if (state.page > 1) {
+        state.page--;
+        renderTable(state.filteredRecords);
+      }
+    });
+    el.tableNextBtn.addEventListener('click', function () {
+      var totalPages = Math.max(1, Math.ceil(state.filteredRecords.length / state.pageSize));
+      if (state.page < totalPages) {
+        state.page++;
+        renderTable(state.filteredRecords);
+      }
     });
 
     var sortButtons = document.querySelectorAll('.sort-btn');

@@ -129,7 +129,7 @@
               9 required columns: <code>change_id</code>, <code>ai_assisted</code>, <code>created_at</code>,
               <code>first_review_at</code>, <code>reviewer_id</code>, <code>author_effort_minutes</code>,
               <code>review_effort_minutes</code>, <code>accepted_by_deadline</code>, <code>rework_or_defect</code>.
-              Unknowns stay missing, never 0.
+              Max 5 MiB / 25,000 rows. Unknowns stay missing, never 0.
             </p>
           </div>
           <div class="drawer-actions-row">
@@ -175,7 +175,7 @@
     <div id="quality-warnings" class="alert alert-warning hidden" role="region" aria-label="Data quality warnings"></div>
 
     <!-- Command & Filter Control Bar -->
-    <section class="toolbar-card" aria-label="Queue status quick filters and active controls">
+    <section class="toolbar-card" aria-label="Queue status quick filters, UTC observation cutoff, and active controls">
       <div class="toolbar-main-row">
         <div class="quick-pills" role="group" aria-label="Quick queue status filter">
           <button type="button" class="pill-btn is-active" data-quick-status="all" aria-pressed="true">
@@ -208,6 +208,33 @@
             Filters <span id="active-filter-badge" class="filter-badge hidden">0</span> <span class="btn-caret" aria-hidden="true">▾</span>
           </button>
         </div>
+      </div>
+
+      <!-- Explicit UTC Observation Cutoff Bar (As-Of Timestamp for 24h & Pending Backlog) -->
+      <div id="cutoff-bar" class="cutoff-bar" aria-label="Observation cutoff timestamp for 24-hour and pending backlog metrics">
+        <div class="cutoff-label-group">
+          <label for="cutoff-datetime-input" class="cutoff-label">Observation Cutoff (UTC)</label>
+          <span id="cutoff-status-badge" class="badge badge-synthetic">Fixed Synthetic Cutoff</span>
+        </div>
+        <div class="cutoff-controls">
+          <input
+            type="datetime-local"
+            id="cutoff-datetime-input"
+            class="cutoff-input"
+            aria-describedby="cutoff-help-text"
+            step="60"
+          />
+          <button type="button" id="cutoff-apply-btn" class="btn btn-secondary btn-xs">
+            Confirm UTC Cutoff
+          </button>
+          <button type="button" id="cutoff-now-btn" class="btn btn-ghost btn-xs" title="Fill current UTC clock time (remember to click Confirm if your export is older)">
+            Set Current UTC
+          </button>
+        </div>
+        <p id="cutoff-help-text" class="cutoff-help">
+          Evaluates "Still waiting at 24h" (changes created &ge; 24h before cutoff) and pending backlog age as of this UTC timestamp.
+        </p>
+        <div id="cutoff-warning" class="cutoff-warning hidden" role="status" aria-live="polite"></div>
       </div>
 
       <!-- Removable Active Filter Chips -->
@@ -278,11 +305,34 @@
             <h2 id="scorecard-heading">AI-Assisted vs. Non-AI Scorecard</h2>
           </div>
           <div class="section-bar-right">
+            <div id="cohort-filter-notice" class="inline-callout callout-warn hidden" role="status" aria-live="polite"></div>
             <div id="unknown-ai-callout" class="inline-callout hidden"></div>
             <span class="section-hint">Click wait or effort tiles to focus distribution &rarr;</span>
           </div>
         </div>
         <div id="scorecard-grid" class="kpi-bento-grid"></div>
+      </section>
+
+      <!-- 1b. Pending Backlog as of UTC Cutoff (Distinct from 24h Metric & Completed-Review Median) -->
+      <section class="panel backlog-panel" aria-labelledby="backlog-heading">
+        <div class="panel-header">
+          <div>
+            <span class="eyebrow">Open Queue Snapshot (Intake Cohort)</span>
+            <h2 id="backlog-heading">Pending Backlog as of UTC Cutoff</h2>
+            <p class="panel-subtitle">
+              Unreviewed changes still open at the selected UTC cutoff (distinct from the 24-hour fixed-horizon rate and completed-review median).
+              Evaluated over the intake cohort so review-status or reviewer filters cannot hide open items.
+            </p>
+          </div>
+          <div id="backlog-cohort-tag" class="inline-callout">Intake cohort</div>
+        </div>
+        <div class="backlog-grid">
+          <div id="backlog-stats" class="backlog-stats-grid"></div>
+          <div class="backlog-chart-col">
+            <div id="backlog-age-chart" class="viz-canvas-wrap"></div>
+            <div id="backlog-footer" class="viz-footer"></div>
+          </div>
+        </div>
       </section>
 
       <!-- 2. Hero Interactive Visual Workbench -->
@@ -412,9 +462,17 @@
           </div>
           <div class="table-controls">
             <span id="table-showing-label" class="muted-text"></span>
-            <button type="button" id="toggle-all-rows-btn" class="btn btn-secondary btn-sm hidden">
-              Show all rows
-            </button>
+            <label for="page-size-select" class="sr-only">Rows per page</label>
+            <select id="page-size-select" class="table-page-select" aria-label="Rows per page">
+              <option value="10" selected>10 / page</option>
+              <option value="25">25 / page</option>
+              <option value="50">50 / page</option>
+            </select>
+            <div class="pagination-btns" role="group" aria-label="Table pagination">
+              <button type="button" id="table-prev-btn" class="btn btn-secondary btn-xs" disabled>&larr; Prev</button>
+              <span id="table-page-indicator" class="muted-text page-indicator">Page 1 of 1</span>
+              <button type="button" id="table-next-btn" class="btn btn-secondary btn-xs" disabled>Next &rarr;</button>
+            </div>
           </div>
         </div>
         <div class="table-wrap">
@@ -526,6 +584,22 @@
         <summary>Metric Definitions, Honest Scales &amp; Inclusion Rules</summary>
         <div class="doc-content">
           <ul>
+            <li>
+              <strong>Still Waiting at 24 Hours (Fixed-Horizon %, Intake Cohort):</strong>
+              Among changes created at least 24 elapsed hours before the confirmed UTC observation cutoff (excluding missing
+              <code>created_at</code>, invalid timestamp order, changes created after cutoff, and recent changes with &lt; 24h
+              follow-up), the share with no first human review by <code>created_at + 24h</code> (missing review, review
+              strictly after 24h, or review occurring after the cutoff and thus not yet observed). A review at
+              <em>exactly</em> 24h counts as reviewed by the deadline. Evaluated on the intake cohort (date/search/flagged
+              filters), ignoring review-status and reviewer filters that would artificially strip out unreviewed items.
+              Unknown AI labels are included in the Overall rate and excluded from the AI vs. Non-AI comparison.
+            </li>
+            <li>
+              <strong>Pending Backlog &amp; Age Distribution (as of UTC Cutoff):</strong>
+              Count and age buckets (&lt; 6h, 6–24h, 24–72h, &ge; 72h) of intake-cohort changes created on or before the
+              UTC cutoff that have no review observed by cutoff. Kept distinct from both the 24h fixed-horizon rate and
+              completed-review medians.
+            </li>
             <li>
               <strong>Median First-Review Wait (hours &amp; minutes):</strong>
               Median elapsed time <code>first_review_at &minus; created_at</code> across changes with valid ordered timestamps.

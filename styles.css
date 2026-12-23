@@ -278,6 +278,9 @@ code {
   padding: 2px 9px;
   border-radius: 999px;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .badge-synthetic {
@@ -982,6 +985,206 @@ main.container {
   color: var(--text-secondary);
 }
 
+.callout-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-bright);
+}
+
+/* Explicit UTC Observation Cutoff Bar */
+.cutoff-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.cutoff-bar.needs-confirm {
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-xs);
+  padding: 10px 12px;
+}
+
+.cutoff-label-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cutoff-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.cutoff-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.cutoff-input {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  padding: 5px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface-plot);
+  color: var(--text);
+}
+
+.cutoff-help {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  flex: 1 1 280px;
+}
+
+.cutoff-warning {
+  width: 100%;
+  font-size: 0.78rem;
+  color: var(--warn-bright);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-xs);
+  padding: 6px 10px;
+}
+
+/* Featured 24h Horizon Tile & Tooltip */
+.kpi-tile-featured {
+  grid-column: 1 / -1;
+  background: linear-gradient(90deg, rgba(129, 140, 248, 0.07), rgba(45, 212, 191, 0.04) 55%, var(--surface));
+}
+
+.kpi-trio {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.kpi-group-overall {
+  color: #e2e8f0;
+}
+
+.kpi-bar-overall {
+  background: linear-gradient(90deg, #94a3b8, #e2e8f0);
+}
+
+.info-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: help;
+  position: relative;
+}
+
+.info-tip:focus-visible {
+  outline: 2px solid var(--ai-bright);
+  outline-offset: 2px;
+}
+
+.kpi-excl-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.kpi-awaiting-box {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-xs);
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  color: #fde68a;
+}
+
+/* Pending Backlog Snapshot Panel */
+.backlog-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.35fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.backlog-grid > *,
+.viz-grid-primary > *,
+.drawer-grid > *,
+.conc-hero-row > * {
+  min-width: 0;
+}
+
+.backlog-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.backlog-chart-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.viz-svg-backlog {
+  min-width: 340px;
+}
+
+/* Table Pagination Controls */
+.table-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.table-page-select {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface-plot);
+  color: var(--text);
+}
+
+.pagination-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pagination-btns button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.page-indicator {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
 /* 1. Seamless Hairline Bento KPI Grid (Vercel Observability style) */
 .kpi-bento-grid {
   display: grid;
@@ -1028,9 +1231,18 @@ main.container {
 
 .kpi-tile-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
+}
+
+.kpi-tile-title-wrap {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 7px;
+  min-width: 0;
 }
 
 .kpi-tile-title {
@@ -1141,6 +1353,7 @@ main.container {
   border-radius: var(--radius);
   box-shadow: var(--bevel), var(--shadow-panel);
   padding: 20px 22px;
+  min-width: 0;
 }
 
 .panel-header {
@@ -1971,6 +2184,9 @@ main.container {
   .viz-grid-primary {
     grid-template-columns: 1fr;
   }
+  .backlog-grid {
+    grid-template-columns: 1fr;
+  }
   .drawer-grid {
     grid-template-columns: 1fr;
   }
@@ -1986,6 +2202,10 @@ main.container {
   .kpi-bento-grid {
     grid-template-columns: 1fr;
   }
+  .kpi-trio {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
   .conc-hero-row {
     grid-template-columns: 1fr;
   }
@@ -1997,13 +2217,17 @@ main.container {
   }
   .viz-svg,
   .viz-svg-conc,
-  .viz-svg-wide {
-    min-width: 420px;
+  .viz-svg-wide,
+  .viz-svg-backlog {
+    min-width: 320px;
   }
 }
 
 @media (max-width: 440px) {
   .conc-mini-grid {
+    grid-template-columns: 1fr;
+  }
+  .backlog-stats-grid {
     grid-template-columns: 1fr;
   }
   .kpi-pair {

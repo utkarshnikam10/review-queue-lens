@@ -660,3 +660,164 @@ test('Charts: concentration arc gauge renders honest 0-100% scale and handles nu
   assert.match(emptyGauge, /—/);
   assert.doesNotMatch(emptyGauge, /NaN/);
 });
+
+test('24h Fixed-Horizon: canonical 3-change example (ages 25h, 25h, 11h -> 1/2 = 50%, not 1/3)', () => {
+  // Cutoff: 2026-03-10T12:00:00Z
+  // C1: created 25h before cutoff (2026-03-09T11:00:00Z), first reviewed after 25h (2026-03-10T12:00:00Z) -> still waiting at 24h!
+  // C2: created 25h before cutoff (2026-03-09T11:00:00Z), first reviewed after 4h (2026-03-09T15:00:00Z) -> reviewed by 24h!
+  // C3: created 11h before cutoff (2026-03-10T01:00:00Z), unreviewed -> ineligible (<24h follow-up)!
+  const cutoffMs = Date.parse('2026-03-10T12:00:00Z');
+  const csv = [
+    HEADER,
+    'C1,true,2026-03-09T11:00:00Z,2026-03-10T12:00:00Z,rev-1,30,15,true,false',
+    'C2,true,2026-03-09T11:00:00Z,2026-03-09T15:00:00Z,rev-1,30,15,true,false',
+    'C3,true,2026-03-10T01:00:00Z,,,30,,false,'
+  ].join('\n');
+
+  const parsed = Parser.parseReviewQueueCsv(csv);
+  assert.equal(parsed.ok, true);
+
+  const res = Metrics.summarizeStillWaitingAt24h(parsed.records, cutoffMs);
+  assert.equal(res.eligibleCount, 2);
+  assert.equal(res.waitingCount, 1);
+  assert.equal(res.reviewedBy24hCount, 1);
+  assert.equal(res.rate, 0.5); // 1/2 = 50%, NOT 1/3
+  assert.equal(res.insufficientFollowUpCount, 1);
+  assert.equal(res.excludedCount, 1);
+});
+
+test('24h Fixed-Horizon: exact 24h boundary counts as reviewed; late, unreviewed, and after-cutoff reviews count as waiting', () => {
+  const cutoffMs = Date.parse('2026-03-10T12:00:00Z');
+  const csv = [
+    HEADER,
+    // Exactly 24h (24h 00m 00s) -> reviewed by deadline (NOT waiting)
+    'EXACT24,true,2026-03-08T10:00:00Z,2026-03-09T10:00:00Z,rev-1,20,10,true,false',
+    // 24h + 1 minute -> strictly after 24h (WAITING)
+    'LATE24,true,2026-03-08T10:00:00Z,2026-03-09T10:01:00Z,rev-1,20,10,true,false',
+    // Unreviewed and created >= 24h before cutoff -> WAITING
+    'UNREV,false,2026-03-08T10:00:00Z,,,20,,false,',
+    // Review occurred AFTER cutoff (not yet observed as of cutoff) -> treated as WAITING + flagged
+    'POSTREV,false,2026-03-08T10:00:00Z,2026-03-10T14:00:00Z,rev-2,20,10,true,false',
+    // Created AFTER cutoff -> excluded
+    'FUTURE,true,2026-03-10T15:00:00Z,,,20,,false,',
+    // Missing created_at -> excluded
+    'NOCREATED,false,NA,2026-03-09T10:00:00Z,rev-1,20,10,true,false',
+    // Invalid timestamp order -> excluded
+    'BADORDER,true,2026-03-08T12:00:00Z,2026-03-08T10:00:00Z,rev-1,20,10,true,false',
+    // Exactly 24h before cutoff (eligible!) and reviewed in 2h -> reviewed by deadline
+    'EDGE_ELIG,unknown,2026-03-09T12:00:00Z,2026-03-09T14:00:00Z,rev-1,20,10,true,false'
+  ].join('\n');
+
+  const parsed = Parser.parseReviewQueueCsv(csv);
+  assert.equal(parsed.ok, true);
+
+  const horizon = Metrics.computeHorizonSummary(parsed.records, cutoffMs);
+  const ov = horizon.stillWaiting24h.overall;
+  // Eligible: EXACT24 (rev), LATE24 (wait), UNREV (wait), POSTREV (wait + post-cutoff flag), EDGE_ELIG (rev) -> 5 eligible, 3 waiting
+  assert.equal(ov.eligibleCount, 5);
+  assert.equal(ov.waitingCount, 3);
+  assert.equal(ov.reviewedBy24hCount, 2);
+  assert.equal(ov.rate, 3 / 5);
+  assert.equal(ov.reviewAfterCutoffCount, 1);
+  assert.equal(ov.createdAfterCutoffCount, 1);
+  assert.equal(ov.missingCreatedAtCount, 1);
+  assert.equal(ov.invalidTimestampOrderCount, 1);
+  assert.equal(ov.insufficientFollowUpCount, 0);
+
+  // Unknown AI (EDGE_ELIG) is included in Overall (5), excluded from AI (2) and Non-AI (2)
+  assert.equal(horizon.stillWaiting24h.ai.eligibleCount, 2);
+  assert.equal(horizon.stillWaiting24h.ai.waitingCount, 1);
+  assert.equal(horizon.stillWaiting24h.nonAi.eligibleCount, 2);
+  assert.equal(horizon.stillWaiting24h.nonAi.waitingCount, 2);
+});
+
+test('24h Fixed-Horizon: null cutoff returns awaitingCutoff and zero eligible returns null rate', () => {
+  const parsed = Parser.parseReviewQueueCsv(SampleData.SYNTHETIC_CSV);
+  const awaiting = Metrics.summarizeStillWaitingAt24h(parsed.records, null);
+  assert.equal(awaiting.awaitingCutoff, true);
+  assert.equal(awaiting.rate, null);
+  assert.equal(awaiting.eligibleCount, 0);
+
+  // Cutoff before all rows -> 0 eligible -> rate is null (no-data state); CHG-1028 is invalid order (1), remaining 35 created after cutoff
+  const earlyCutoff = Date.parse('2026-03-01T00:00:00Z');
+  const zeroElig = Metrics.summarizeStillWaitingAt24h(parsed.records, earlyCutoff);
+  assert.equal(zeroElig.awaitingCutoff, false);
+  assert.equal(zeroElig.eligibleCount, 0);
+  assert.equal(zeroElig.rate, null);
+  assert.equal(zeroElig.invalidTimestampOrderCount, 1);
+  assert.equal(zeroElig.createdAfterCutoffCount, 35);
+});
+
+test('Pending Backlog: computes open count, age distribution buckets, and excludes missing/invalid/future rows', () => {
+  const cutoffMs = Date.parse('2026-03-13T18:00:00Z');
+  const parsed = Parser.parseReviewQueueCsv(SampleData.SYNTHETIC_CSV);
+  const backlog = Metrics.summarizePendingBacklog(parsed.records, cutoffMs);
+
+  // Synthetic unreviewed rows:
+  // CHG-1014 (AI, 2026-03-05T13:00Z -> 197h >=72h)
+  // CHG-1030 (Non-AI, 2026-03-12T08:55Z -> 33.08h, 24-72h)
+  // CHG-1035 (AI, 2026-03-13T10:00Z -> 8h, 6-24h)
+  // CHG-1036 (Non-AI, 2026-03-13T11:15Z -> 6.75h, 6-24h)
+  assert.equal(backlog.awaitingCutoff, false);
+  assert.equal(backlog.pendingCount, 4);
+  assert.equal(backlog.aiPendingCount, 2);
+  assert.equal(backlog.nonAiPendingCount, 2);
+  assert.equal(backlog.invalidTimestampOrderCount, 1); // CHG-1028
+  assert.equal(backlog.buckets[0].count, 0); // <6h
+  assert.equal(backlog.buckets[1].count, 2); // 6-24h
+  assert.equal(backlog.buckets[2].count, 1); // 24-72h
+  assert.equal(backlog.buckets[3].count, 1); // >=72h
+  assert.equal(backlog.items[0].changeId, 'CHG-1014');
+
+  const svgRes = Charts.renderBacklogAgeSvg(backlog);
+  assert.equal(svgRes.isEmpty, false);
+  assert.match(svgRes.svg, /6–24h/);
+  assert.doesNotMatch(svgRes.svg, /NaN/);
+});
+
+test('Intake Cohort Filter: preserves unreviewed rows when reviewStatus or reviewerFilter is active', () => {
+  const parsed = Parser.parseReviewQueueCsv(SampleData.SYNTHETIC_CSV);
+  const cutoffMs = Date.parse(SampleData.SYNTHETIC_METADATA.observationCutoffIso);
+
+  const filters = {
+    reviewStatus: 'reviewed',
+    reviewerFilter: { mode: 'exact', value: 'rev-alex' },
+    createdFrom: '2026-03-02',
+    createdTo: '2026-03-06'
+  };
+
+  const displayFiltered = Metrics.filterRecords(parsed.records, filters);
+  const intakeCohort = Metrics.filterIntakeCohort(parsed.records, filters);
+
+  // Display filter removes unreviewed CHG-1014 and non-rev-alex rows, while intake cohort keeps all changes in 2026-03-02..06
+  assert.ok(displayFiltered.every((r) => r.firstReviewAtMs !== null && r.reviewerId === 'rev-alex'));
+  assert.ok(intakeCohort.some((r) => r.changeId === 'CHG-1014' && r.firstReviewAtMs === null));
+
+  const horizon = Metrics.computeHorizonSummary(intakeCohort, cutoffMs);
+  assert.equal(horizon.stillWaiting24h.overall.waitingCount, 1); // CHG-1014
+  assert.equal(horizon.stillWaiting24h.overall.eligibleCount, intakeCohort.length);
+});
+
+test('Hardening: parser rejects CSV exceeding MAX_DATA_ROWS and charts bound SVG point count', () => {
+  // Build a synthetic oversized CSV exceeding MAX_DATA_ROWS (25,000 + 1 rows)
+  const lines = [HEADER];
+  for (let i = 1; i <= Parser.MAX_DATA_ROWS + 1; i++) {
+    lines.push('R-' + i + ',true,2026-03-01T09:00:00Z,2026-03-01T10:00:00Z,rev-1,10,5,true,false');
+  }
+  const overRes = Parser.parseReviewQueueCsv(lines.join('\n'));
+  assert.equal(overRes.ok, false);
+  assert.match(overRes.errors[0], /maximum supported limit/i);
+
+  // Charts cap rendered SVG points on large valid datasets (e.g., 1,200 rows) while preserving exact medians
+  const bigLines = [HEADER];
+  for (let i = 1; i <= 1200; i++) {
+    bigLines.push('B-' + i + ',' + (i % 2 === 0 ? 'true' : 'false') + ',2026-03-01T09:00:00Z,2026-03-01T11:00:00Z,rev-1,30,15,true,false');
+  }
+  const bigParsed = Parser.parseReviewQueueCsv(bigLines.join('\n'));
+  assert.equal(bigParsed.ok, true);
+  const distSvg = Charts.renderDistributionSvg(Charts.prepareDistributionData(bigParsed.records, 'wait'), 'B-999');
+  const renderedDots = (distSvg.svg.match(/<g class="viz-point/g) || []).length;
+  assert.ok(renderedDots <= Charts.MAX_SVG_POINTS + 2);
+  assert.match(distSvg.svg, /data-change-id="B-999"/);
+  assert.match(distSvg.summaryText, /downsampled/i);
+});

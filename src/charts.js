@@ -18,6 +18,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Metrics) {
   'use strict';
 
+  var MAX_SVG_POINTS = 450; // Caps interactive SVG point nodes for responsiveness on large datasets
+
   function escapeXml(str) {
     return String(str)
       .replace(/&/g, '&amp;')
@@ -106,6 +108,34 @@
     }
     var norm = ((hash >>> 0) % 1000) / 1000;
     return norm * 2 - 1;
+  }
+
+  /**
+   * Deterministically stride-sample an array of points down to maxPoints while always preserving
+   * the currently selected changeId (if present) and extreme min/max points.
+   */
+  function capPointsForSvg(points, maxPoints, selectedChangeId) {
+    if (!points || points.length <= maxPoints) {
+      return { points: points || [], sampled: false, totalPoints: points ? points.length : 0 };
+    }
+    var stride = points.length / maxPoints;
+    var kept = [];
+    var hasSelected = false;
+    for (var i = 0; i < maxPoints; i++) {
+      var idx = Math.min(points.length - 1, Math.floor(i * stride));
+      var pt = points[idx];
+      if (selectedChangeId && pt.changeId === selectedChangeId) hasSelected = true;
+      kept.push(pt);
+    }
+    if (selectedChangeId && !hasSelected) {
+      for (var j = 0; j < points.length; j++) {
+        if (points[j].changeId === selectedChangeId) {
+          kept.push(points[j]);
+          break;
+        }
+      }
+    }
+    return { points: kept, sampled: true, totalPoints: points.length };
   }
 
   function formatTick(val, unitSuffix) {
@@ -409,9 +439,12 @@
         );
       }
 
-      // Individual interactive points
-      for (var p = 0; p < grp.points.length; p++) {
-        var pt = grp.points[p];
+      // Individual interactive points (bounded to prevent unbounded SVG DOM growth)
+      var perLaneBudget = Math.max(60, Math.floor(MAX_SVG_POINTS / Math.max(1, distData.groups.length)));
+      var cappedLane = capPointsForSvg(grp.points, perLaneBudget, selectedChangeId);
+      if (cappedLane.sampled) distData._sampledPoints = true;
+      for (var p = 0; p < cappedLane.points.length; p++) {
+        var pt = cappedLane.points[p];
         var px = xScale(pt.value);
         var py = cy + deterministicJitter(pt.changeId) * 12;
         var isSelected = selectedChangeId && pt.changeId === selectedChangeId;
@@ -435,10 +468,15 @@
 
     parts.push('</svg>');
 
+    var distFooter = buildDistributionFooter(distData);
+    if (distData._sampledPoints) {
+      distFooter += ' · Dots downsampled for SVG performance (medians, IQRs, and whiskers use all ' + distData.plottedCount + ' valid observations)';
+    }
+
     return {
       isEmpty: false,
       svg: parts.join(''),
-      summaryText: buildDistributionFooter(distData)
+      summaryText: distFooter
     };
   }
 
@@ -567,9 +605,10 @@
       ')">Reviewer Effort (min)</text>'
     );
 
-    // Points
-    for (var p = 0; p < scatterData.points.length; p++) {
-      var pt = scatterData.points[p];
+    // Points (capped for SVG DOM performance on large datasets)
+    var cappedScatter = capPointsForSvg(scatterData.points, MAX_SVG_POINTS, selectedChangeId);
+    for (var p = 0; p < cappedScatter.points.length; p++) {
+      var pt = cappedScatter.points[p];
       var cx = xScale(pt.x);
       var cy = yScale(pt.y);
       var isSelected = selectedChangeId && pt.changeId === selectedChangeId;
@@ -596,7 +635,8 @@
       ' changes with both author & reviewer effort recorded' +
       (scatterData.excludedCount > 0
         ? ' · Excluded: ' + scatterData.excludedCount + ' (missing either effort value — never plotted at 0)'
-        : ' · 0 excluded');
+        : ' · 0 excluded') +
+      (cappedScatter.sampled ? ' · Showing ' + cappedScatter.points.length + ' representative dots for SVG performance' : '');
 
     return {
       isEmpty: false,
@@ -781,9 +821,10 @@
       '" text-anchor="middle">Creation Timestamp (UTC, MM-DD) · Dashed lines = group medians · Click any point to inspect</text>'
     );
 
-    // Subtle stem lines + interactive points
-    for (var p = 0; p < seriesData.points.length; p++) {
-      var pt = seriesData.points[p];
+    // Subtle stem lines + interactive points (capped for large datasets)
+    var cappedSeries = capPointsForSvg(seriesData.points, MAX_SVG_POINTS, selectedChangeId);
+    for (var p = 0; p < cappedSeries.points.length; p++) {
+      var pt = cappedSeries.points[p];
       var cx = xScale(pt.createdAtMs);
       var cy = yScale(pt.waitHours);
       var isSelected = selectedChangeId && pt.changeId === selectedChangeId;
@@ -818,6 +859,9 @@
       if (ex.invalidOrder > 0) reasons.push(ex.invalidOrder + ' invalid order');
       if (ex.missingCreatedAt > 0) reasons.push(ex.missingCreatedAt + ' missing created_at');
       summary += ' · Excluded: ' + ex.total + ' (' + reasons.join(', ') + ') — never plotted at 0';
+    }
+    if (cappedSeries.sampled) {
+      summary += ' · Showing ' + cappedSeries.points.length + ' representative points for SVG performance (medians use all ' + seriesData.plottedCount + ')';
     }
 
     return {
@@ -1096,7 +1140,10 @@
       };
     }
 
-    var rows = conc.breakdown;
+    var MAX_REVIEWER_ROWS = 20;
+    var totalReviewers = conc.breakdown.length;
+    var rows = conc.breakdown.slice(0, MAX_REVIEWER_ROWS);
+    var hiddenReviewers = totalReviewers - rows.length;
     var maxCount = rows[0].count || 1;
     var axis = computeNiceAxis(maxCount, Math.min(maxCount, 4));
     if (axis.step < 1) {
@@ -1205,7 +1252,12 @@
 
     parts.push(
       '<text class="viz-axis-label" x="' + (padLeft + plotW / 2).toFixed(1) + '" y="' + (height - 4) +
-      '" text-anchor="middle">Valid first reviews (zero-origin count) · Click any reviewer to cross-filter</text>'
+      '" text-anchor="middle">' +
+      escapeXml(
+        'Valid first reviews (zero-origin count) · Click any reviewer to cross-filter' +
+        (hiddenReviewers > 0 ? ' (showing top ' + rows.length + ' of ' + totalReviewers + ' reviewers)' : '')
+      ) +
+      '</text>'
     );
 
     parts.push('</svg>');
@@ -1216,7 +1268,140 @@
     };
   }
 
+  /**
+   * Render Pending Backlog Age Distribution SVG (as of explicit UTC observation cutoff).
+   * Buckets: < 6h, 6-24h, 24-72h, >= 72h stacked by AI-Assisted / Non-AI / Unknown AI.
+   */
+  function renderBacklogAgeSvg(backlog) {
+    if (!backlog || backlog.awaitingCutoff) {
+      return {
+        isEmpty: true,
+        svg: '',
+        summaryText: 'Confirm a UTC observation cutoff timestamp above to compute the pending backlog and age distribution.'
+      };
+    }
+    if (backlog.pendingCount === 0) {
+      return {
+        isEmpty: true,
+        svg: '',
+        summaryText: '0 pending unreviewed changes as of the selected UTC cutoff in this intake cohort.'
+      };
+    }
+
+    var buckets = backlog.buckets || [];
+    var maxCount = 0;
+    for (var i = 0; i < buckets.length; i++) {
+      if (buckets[i].count > maxCount) maxCount = buckets[i].count;
+    }
+    var axis = computeNiceAxis(Math.max(maxCount, 1), Math.min(Math.max(maxCount, 2), 4));
+    if (axis.step < 1) {
+      axis.step = 1;
+      axis.max = Math.max(maxCount, 1);
+      axis.ticks = [];
+      for (var k = 0; k <= axis.max; k++) axis.ticks.push(k);
+    }
+
+    var width = 560;
+    var height = 176;
+    var padLeft = 42;
+    var padRight = 18;
+    var padTop = 20;
+    var padBottom = 42;
+    var plotW = width - padLeft - padRight;
+    var plotH = height - padTop - padBottom;
+
+    function yScale(v) { return padTop + plotH - (v / axis.max) * plotH; }
+
+    var slotW = plotW / Math.max(1, buckets.length);
+    var barW = Math.max(28, Math.min(62, slotW * 0.52));
+
+    var parts = [];
+    parts.push(
+      '<svg class="viz-svg viz-svg-backlog" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="' +
+      escapeXml('Pending backlog age distribution as of UTC cutoff: ' + backlog.pendingCount + ' pending changes across 4 age buckets') + '">'
+    );
+    parts.push(buildChartDefs('rql-bk'));
+
+    parts.push(
+      '<rect class="viz-plot-surface" x="' + padLeft + '" y="' + padTop +
+      '" width="' + plotW + '" height="' + plotH + '" rx="6" fill="url(#rql-bk-dots)" />'
+    );
+
+    for (var t = 0; t < axis.ticks.length; t++) {
+      var tv = axis.ticks[t];
+      var ty = yScale(tv);
+      parts.push(
+        '<line class="viz-gridline" x1="' + padLeft + '" y1="' + ty.toFixed(1) +
+        '" x2="' + (padLeft + plotW) + '" y2="' + ty.toFixed(1) + '" />' +
+        '<text class="viz-axis-tick" x="' + (padLeft - 8) + '" y="' + (ty + 4).toFixed(1) +
+        '" text-anchor="end">' + escapeXml(String(tv)) + '</text>'
+      );
+    }
+
+    parts.push(
+      '<line class="viz-axis-line" x1="' + padLeft + '" y1="' + (padTop + plotH) +
+      '" x2="' + (padLeft + plotW) + '" y2="' + (padTop + plotH) + '" />'
+    );
+
+    for (var b = 0; b < buckets.length; b++) {
+      var bk = buckets[b];
+      var cx = padLeft + b * slotW + slotW / 2;
+      var x = cx - barW / 2;
+      var yCursor = padTop + plotH;
+      var segs = [
+        { count: bk.ai, fill: 'url(#rql-bk-ai-v)', cls: 'viz-bar-ai' },
+        { count: bk.nonAi, fill: 'url(#rql-bk-nonai-v)', cls: 'viz-bar-nonai' },
+        { count: bk.unknown, fill: 'url(#rql-bk-unk-v)', cls: 'viz-bar-unknown' }
+      ];
+      var tip =
+        bk.label + ': ' + bk.count + ' pending (' + bk.ai + ' AI, ' + bk.nonAi + ' Non-AI' +
+        (bk.unknown > 0 ? ', ' + bk.unknown + ' Unknown AI' : '') + ')';
+
+      parts.push('<g aria-label="' + escapeXml(tip) + '"><title>' + escapeXml(tip) + '</title>');
+      for (var s = 0; s < segs.length; s++) {
+        if (segs[s].count <= 0) continue;
+        var segH = (segs[s].count / axis.max) * plotH;
+        yCursor -= segH;
+        parts.push(
+          '<rect class="' + segs[s].cls + '" fill="' + segs[s].fill + '" x="' + x.toFixed(1) +
+          '" y="' + yCursor.toFixed(1) + '" width="' + barW.toFixed(1) +
+          '" height="' + Math.max(2, segH).toFixed(1) + '" rx="3" />'
+        );
+      }
+
+      if (bk.count > 0) {
+        var topY = padTop + plotH - (bk.count / axis.max) * plotH - 6;
+        parts.push(
+          '<text class="viz-bar-top-val" x="' + cx.toFixed(1) + '" y="' + Math.max(12, topY).toFixed(1) +
+          '" text-anchor="middle">' + bk.count + '</text>'
+        );
+      }
+
+      parts.push(
+        '<text class="viz-axis-tick" x="' + cx.toFixed(1) + '" y="' + (padTop + plotH + 17) +
+        '" text-anchor="middle">' + escapeXml(bk.label) + '</text>' +
+        '</g>'
+      );
+    }
+
+    parts.push(
+      '<text class="viz-axis-label" x="' + (padLeft + plotW / 2).toFixed(1) + '" y="' + (height - 6) +
+      '" text-anchor="middle">Pending Age at UTC Cutoff (zero-origin count)</text>' +
+      '</svg>'
+    );
+
+    return {
+      isEmpty: false,
+      svg: parts.join(''),
+      summaryText:
+        'Pending n = ' + backlog.pendingCount + ' (' + backlog.aiPendingCount + ' AI, ' +
+        backlog.nonAiPendingCount + ' Non-AI' +
+        (backlog.unknownAiPendingCount > 0 ? ', ' + backlog.unknownAiPendingCount + ' Unknown AI' : '') + ')'
+    };
+  }
+
   return {
+    MAX_SVG_POINTS: MAX_SVG_POINTS,
     escapeXml: escapeXml,
     computeNiceAxis: computeNiceAxis,
     prepareDistributionData: prepareDistributionData,
@@ -1228,6 +1413,7 @@
     prepareDailyTimelineData: prepareDailyTimelineData,
     renderTimelineSvg: renderTimelineSvg,
     renderConcentrationGaugeSvg: renderConcentrationGaugeSvg,
-    renderConcentrationSvg: renderConcentrationSvg
+    renderConcentrationSvg: renderConcentrationSvg,
+    renderBacklogAgeSvg: renderBacklogAgeSvg
   };
 });
